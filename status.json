@@ -1,0 +1,171 @@
+{
+ "schemaVersion": 1,
+ "generatedAt": "2026-12-04T22:29:50.906Z",
+ "overall": "degraded",
+ "season": 2026,
+ "sources": [
+  {
+   "id": "espn-fpi",
+   "name": "ESPN FPI",
+   "kind": "forecast",
+   "tier": "standard",
+   "status": "ok",
+   "lastOk": "2026-12-04",
+   "consecutiveFailures": 0,
+   "error": null,
+   "coverage": {
+    "superBowl": 32,
+    "conference": 32,
+    "division": 32,
+    "playoffs": 32,
+    "wins": 32
+   },
+   "issue": null
+  },
+  {
+   "id": "draftkings",
+   "name": "DraftKings",
+   "kind": "market",
+   "tier": "standard",
+   "status": "partial",
+   "lastOk": "2026-11-22",
+   "consecutiveFailures": 12,
+   "error": {
+    "kind": "team-coverage",
+    "message": "division has 25 of 32 teams",
+    "httpStatus": null,
+    "detail": "division"
+   },
+   "coverage": {
+    "superBowl": 32,
+    "conference": 32,
+    "division": 25,
+    "playoffs": 28,
+    "mvp": 17,
+    "opoy": 25,
+    "dpoy": 25,
+    "oroy": 16,
+    "droy": 22,
+    "coy": 10,
+    "cpoy": 20
+   },
+   "issue": 5
+  },
+  {
+   "id": "polymarket",
+   "name": "Polymarket",
+   "kind": "market",
+   "tier": "standard",
+   "status": "ok",
+   "lastOk": "2026-12-04",
+   "consecutiveFailures": 0,
+   "error": null,
+   "coverage": {
+    "superBowl": 32,
+    "conference": 32,
+    "division": 32,
+    "playoffs": 32,
+    "mvp": 25,
+    "opoy": 25,
+    "dpoy": 25,
+    "oroy": 5,
+    "droy": 8,
+    "coy": 9,
+    "cpoy": 6
+   },
+   "issue": null
+  },
+  {
+   "id": "kalshi",
+   "name": "Kalshi",
+   "kind": "market",
+   "tier": "standard",
+   "status": "ok",
+   "lastOk": "2026-12-04",
+   "consecutiveFailures": 0,
+   "error": null,
+   "coverage": {
+    "superBowl": 32,
+    "conference": 32,
+    "division": 32,
+    "playoffs": 32,
+    "seed1": 32,
+    "mvp": 25,
+    "opoy": 25,
+    "dpoy": 25,
+    "oroy": 25,
+    "droy": 25,
+    "coy": 25,
+    "cpoy": 22
+   },
+   "issue": null
+  },
+  {
+   "id": "bovada",
+   "name": "Bovada",
+   "kind": "market",
+   "tier": "bonus",
+   "status": "partial",
+   "lastOk": "2026-11-23",
+   "consecutiveFailures": 11,
+   "error": {
+    "kind": "team-coverage",
+    "message": "conference has 16 of 32 teams",
+    "httpStatus": null,
+    "detail": "conference"
+   },
+   "coverage": {
+    "superBowl": 32,
+    "conference": 16,
+    "division": 23,
+    "playoffs": 22,
+    "wins": 26,
+    "seed1": 14,
+    "mvp": 25,
+    "opoy": 24,
+    "dpoy": 25,
+    "oroy": 18,
+    "droy": 25,
+    "coy": 15,
+    "cpoy": 15
+   },
+   "issue": 6
+  }
+ ],
+ "stages": [
+  {
+   "id": "capture",
+   "status": "ok",
+   "lastOk": "2026-12-04T22:29:50.906Z",
+   "detail": "snapshot for 2026-12-04 written",
+   "issue": null
+  },
+  {
+   "id": "nflverse",
+   "status": "ok",
+   "lastOk": "2026-12-04T22:29:50.906Z",
+   "detail": "pbp 2026 updated 2026-12-04T17:53:33Z; 6 files loaded",
+   "issue": null
+  },
+  {
+   "id": "model",
+   "status": "ok",
+   "lastOk": "2026-12-04T22:29:50.906Z",
+   "detail": "2026: latest forecast as of 2026-12-04 (week 13), 12 completed weeks; games updated 2026-12-04T16:35:56Z",
+   "issue": null
+  },
+  {
+   "id": "compile",
+   "status": "ok",
+   "lastOk": "2026-12-04T22:29:50.906Z",
+   "detail": "workflow job ended: success",
+   "issue": null
+  }
+ ],
+ "dataFreshness": {
+  "snapshots": "2026-12-04",
+  "pbp": "2026-12-04",
+  "model": "2026-12-04"
+ },
+ "runUrl": "https://github.com/daniel-beachy/nfl-hub/actions/runs/47437893660"
+}
