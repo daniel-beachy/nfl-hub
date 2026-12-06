@@ -5,6 +5,7 @@ import { isMain, parseArgs, REPO_ROOT, writeFileAtomic } from "../lib/files.ts";
 import { createHttp } from "../lib/http.ts";
 import { DATASETS } from "../nflverse/datasets.ts";
 import type { Row } from "../nflverse/read.ts";
+import { listAssets } from "../nflverse/download.ts";
 import { loadDataset } from "../nflverse/stage.ts";
 
 // The EP table behind live EPA (plan 9.4, M2-3): mean nflverse `ep` by late-half flag,
@@ -124,10 +125,11 @@ if (isMain(import.meta.url)) {
   try {
     const http = createHttp();
     const acc = new EpAccumulator();
+    const assets = await listAssets(http, DATASETS.pbp.tag);
     for (let season = first!; season <= to!; season++) {
       const started = Date.now();
       const before = acc.plays;
-      const { rows } = await loadDataset(http, DATASETS.pbp, season, EP_COLUMNS);
+      const { rows } = await loadDataset(http, DATASETS.pbp, season, EP_COLUMNS, { assets });
       acc.add(rows);
       console.log(`  ${season}: ${acc.plays - before} of ${rows.length} rows used (${Date.now() - started} ms)`);
     }
