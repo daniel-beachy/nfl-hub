@@ -22,7 +22,8 @@
     "compile": "tsx pipeline/compile.ts",
     "e2e": "npm run build && playwright test",
     "leaders": "tsx pipeline/leaders.ts",
-    "live-fixture": "tsx scripts/live-fixture.ts"
+    "live-fixture": "tsx scripts/live-fixture.ts",
+    "ep-table": "tsx pipeline/live-model/build.ts"
   },
   "dependencies": {
     "d3-scale": "^4.0.3",

@@ -6,7 +6,7 @@ import type { ModelSeason } from "../shared/model.ts";
 import type { Snapshot, SourceBlock } from "../shared/snapshot.ts";
 import { TEAM_IDS } from "../shared/teams.ts";
 import { statusSchema } from "../shared/status.ts";
-import { computeStatus, healthMain, syncIssues, SOURCE_LABEL } from "./health.ts";
+import { computeStatus, healthMain, jobsFromNeeds, syncIssues, SOURCE_LABEL } from "./health.ts";
 import type { IssueClient, IssueRef } from "./lib/github.ts";
 import { fakeAdapter } from "./sources/testing.ts";
 
@@ -239,5 +239,29 @@ describe("model stage in status.json", () => {
     });
     expect(status.stages.find((s) => s.id === "model")!.status).toBe("error");
     expect(status.overall).toBe("down");
+  });
+});
+
+describe("live-model stage (a step inside the nflverse job)", () => {
+  test("job outputs named stage-<id> become stages", () => {
+    const needs = JSON.stringify({
+      capture: { result: "success", outputs: {} },
+      nflverse: { result: "success", outputs: { "stage-live-model": "failure", other: "x" } },
+      model: { result: "failure" },
+    });
+    expect(jobsFromNeeds(needs)).toEqual({ capture: "success", nflverse: "success", "live-model": "failure", model: "failure" });
+    expect(jobsFromNeeds(undefined)).toEqual({});
+    expect(jobsFromNeeds(JSON.stringify({ nflverse: { result: "skipped", outputs: { "stage-live-model": "" } } }))).toEqual({ nflverse: "skipped" });
+  });
+
+  test("an ok stage describes the table; a failed step is an error", () => {
+    const ep = [0, 1].map(() => [0, 1, 2, 3].map(() => [0, 1, 2, 3].map(() => Array.from({ length: 99 }, () => 1))));
+    const epTable = { schemaVersion: 1 as const, builtAt: "2026-12-05T08:10:00.000Z", seasons: [2016, 2025] as [number, number], plays: 407152, ep };
+    const run = (result: string) => computeStatus({
+      adapters, snapshots: [snap(15, { "espn-fpi": ok, polymarket: ok, bovada: ok })], today: day(15), now: new Date(`${day(15)}T09:00:00Z`),
+      jobs: { capture: "success", nflverse: "success", "live-model": result }, epTable,
+    }).stages.find((s) => s.id === "live-model")!;
+    expect(run("success")).toMatchObject({ status: "ok", detail: "EP table from 2016-2025 play-by-play (407152 plays), built 2026-12-05T08:10:00.000Z" });
+    expect(run("failure").status).toBe("error");
   });
 });

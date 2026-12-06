@@ -159,6 +159,8 @@ A source appears under a metric only if it has at least one value, so the app sh
 
 If `health.ts` itself crashes, it writes a minimal file instead: `overall: "down"`, `sources: []`, one stage `{ "id": "health", "status": "error", "detail": "health.ts crashed: ..." }`, empty `dataFreshness`. The job fails and the file is still published, so the site never keeps showing an old `ok`.
 
+Stages are the workflow's jobs (`capture`, `nflverse`, `model`, `compile`), plus `live-model`, the EP table step inside the `nflverse` job: a job reports such a step as an output named `stage-<id>` holding the step's outcome (`jobsFromNeeds` in `pipeline/health.ts`). The step never fails its job, so a broken EP table shows only as its own stage.
+
 The `nflverse` stage's `detail` names the newest play-by-play file and when nflverse last rebuilt it, from the manifest below. From September 15 to February 15, if the current season's play-by-play has not been rebuilt for more than 3 days, the stage is `stale` (the job ran, the data stopped): `overall` becomes `degraded` (a stage `error` makes it `down`) and a `pipeline-broken` issue opens.
 
 ## 5. nflverse manifest
@@ -231,3 +233,23 @@ Rules:
 - `weeks` are the regular-season weeks that have stats; `dates` the last game day of each week from `games.parquet`; every leader's `cumulative` aligns with them.
 - `team` is the team of the player's latest game that season, null if it is not one of our 32 ids.
 - Checked 2026-11-16: all 120 leader totals for 2025 equal nflverse's own `stats_player_reg_2025.parquet`.
+
+## 8. EP table (live EPA)
+
+`data/live/ep-table.json`, schema `epTableSchema` in `shared/ep.ts`, built by `pipeline/live-model/build.ts` (`npm run ep-table`) in the daily workflow's `nflverse` job, reported as the `live-model` stage in `status.json`. The browser uses it with `estimateEpa` (`shared/epa.ts`) to estimate EPA during a game (plan 9.4); how close that estimate is to nflverse's official EPA is in `docs/LIVE-MODEL.md`. About 20 KB.
+
+```jsonc
+{
+  "schemaVersion": 1, "builtAt": "2026-12-05T08:10:00.000Z",
+  "seasons": [2016, 2025],               // play-by-play used: 2016 to last season
+  "plays": 407152,                       // rows that went into the averages
+  "ep": [ [ [ [0.912, ...99 values], ...4 distance buckets ], ...4 downs ], ...2 ]
+  // ep[late][down - 1][distance bucket][yards to end zone - 1], expected points for the offense
+}
+```
+
+- **Index.** `late` is 1 with 120 seconds or less left in the half (or overtime period), else 0. Distance buckets are 1-2, 3-6, 7-10 and 11 or more yards to go. Yards to the end zone run 1 to 99. Look values up with `expectedPoints`, which clamps out-of-range input.
+- **Source.** nflverse `play_by_play_{season}.parquet`, column `ep` (nflfastR's expected points before the play), all season types. Rows are kept with a finite `ep`, `down` 1 to 4, `yardline_100` 1 to 99, `ydstogo` at least 1 and a known `half_seconds_remaining`.
+- **Smoothing.** A cell is the count-weighted mean of `ep` over its own yards plus and minus 3. A window with fewer than 30 plays borrows, in order, the same window with the other `late` value, then the nearest distance buckets (each with both `late` values). Where no candidate has 30 (states that hardly happen, such as 1st and 10 inside the 5), the fullest is used, widening the window until it has a play, so every one of the 3,168 cells comes from real plays. Values are rounded to 3 decimals.
+- **Checks before writing.** The schema (every value between -4 and 7); 1st and goal at the opponent's 1 is over 5.0 (nflverse's raw mean there is 5.44); 1st and 10 at one's own 1 is negative; 1st and 10 beats 4th and 10 at 20, 50 and 75 yards to go; at least 100,000 plays. Any failure keeps the previous table and marks the `live-model` stage `error`.
+- Rebuilt on every run (about 4 seconds a season from the cache). It changes only when nflverse rebuilds an old season's file or a new season begins.

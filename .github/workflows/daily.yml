@@ -79,6 +79,10 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The EP table step is its own stage in status.json (`live-model`); health.ts reads
+    # outputs named stage-<id> as stages.
+    outputs:
+      stage-live-model: ${{ steps.ep_table.outcome }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -88,7 +92,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: scripts/derived.sh fetch derived
+      - id: fetch
+        run: scripts/derived.sh fetch derived
       - uses: actions/cache/restore@v6
         with:
           path: cache/nflverse
@@ -102,6 +107,14 @@ jobs:
       # (pipeline/leaders.ts). Past seasons come from the same cache; a failed season keeps
       # its previous file and fails this job, so health opens a pipeline-broken issue.
       - run: npm run leaders
+      # The EP table for live EPA (pipeline/live-model/build.ts, plan 9.4) into
+      # derived/live/ep-table.json, from play-by-play 2016 to last season (cached after the
+      # first run; about 4 s a season). It runs even if leaders failed and never fails the
+      # job: its result goes to the live-model stage, and a failure keeps the previous table.
+      - id: ep_table
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        continue-on-error: true
+        run: npm run ep-table
       - name: Keep the downloaded files for the next run
         if: always() && hashFiles('cache/nflverse/**/*.parquet.json') != ''
         uses: actions/cache/save@v6
@@ -111,7 +124,11 @@ jobs:
             cache/nflverse
             !cache/nflverse/**/*.tmp-*
           key: nflverse-${{ hashFiles('cache/nflverse/**/*.parquet.json') }}
-      - run: scripts/derived.sh push derived
+      # Pushed after a failed step too: every writer in this job writes only validated
+      # files, so what failed keeps its previous file. Never after a failed fetch, which
+      # would replace the branch with an empty directory.
+      - if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        run: scripts/derived.sh push derived
 
   # The hub model (pipeline/model/stage.ts): a forecast after every game day since 2020,
   # written to derived/model/{season}.json. Seasons whose games did not change keep their

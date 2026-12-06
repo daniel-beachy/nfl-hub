@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { epTableSchema, type EpTable } from "../shared/ep.ts";
 import { seasonForDate, type SourceTier } from "../shared/ids.ts";
 import { modelSeasonSchema, type ModelSeason } from "../shared/model.ts";
 import { nflverseManifestSchema, type NflverseManifest } from "../shared/nflverse.ts";
@@ -58,6 +59,8 @@ export interface StatusInput {
   nflverse?: NflverseManifest;
   /** The model stage's file for the current season, from the derived branch. */
   model?: ModelSeason;
+  /** The live-model stage's EP table, from the derived branch. */
+  epTable?: EpTable;
 }
 
 /** Days without a rebuild before the current play-by-play counts as stale, in season. */
@@ -76,7 +79,7 @@ function newestPbp(m: NflverseManifest | undefined) {
 
 /** Pure. Issue numbers are filled in afterwards by `syncIssues`. */
 export function computeStatus(input: StatusInput): Status {
-  const { adapters, snapshots, today, now, jobs = {}, previous, nflverse, model } = input;
+  const { adapters, snapshots, today, now, jobs = {}, previous, nflverse, model, epTable } = input;
   const latest = snapshots.at(-1);
   const generatedAt = now.toISOString();
 
@@ -132,6 +135,9 @@ export function computeStatus(input: StatusInput): Status {
       const latest = model.points.at(-1)!;
       const weeks = model.points.filter((p) => p.weekComplete && p.week > 0).length;
       detail = `${model.season}: latest forecast as of ${latest.date} (week ${latest.week}), ${weeks} completed weeks; games updated ${model.gamesUpdatedAt}`;
+    }
+    if (id === "live-model" && ok && epTable) {
+      detail = `EP table from ${epTable.seasons[0]}-${epTable.seasons[1]} play-by-play (${epTable.plays} plays), built ${epTable.builtAt}`;
     }
     const status = !ok ? "error" : stale ? "stale" : "ok";
     return { id, status, lastOk: status === "ok" ? generatedAt : (before?.lastOk ?? null), detail, issue: null };
@@ -306,13 +312,12 @@ export async function runHealth(o: HealthRun): Promise<Status> {
   const { snapshots, unreadable } = loadSnapshots(root, seasonForDate(today));
   if (unreadable.length) console.warn(`Unreadable snapshot files skipped: ${unreadable.join(", ")}`);
 
-  const jobs = Object.fromEntries(
-    Object.entries(JSON.parse(env.NEEDS_JSON || "{}") as Record<string, { result: string }>).map(([id, j]) => [id, j.result]),
-  );
+  const jobs = jobsFromNeeds(env.NEEDS_JSON);
   const previous = statusSchema.safeParse(readJsonIfExists(out)).data;
   const nflverse = nflverseManifestSchema.safeParse(readJsonIfExists(join(out, "..", "nflverse/manifest.json"))).data;
   const model = modelSeasonSchema.safeParse(readJsonIfExists(join(out, "..", `model/${seasonForDate(today)}.json`))).data;
-  const status = computeStatus({ adapters: ADAPTERS, snapshots, today, now, jobs, previous, runUrl: runUrlFrom(env), nflverse, model });
+  const epTable = epTableSchema.safeParse(readJsonIfExists(join(out, "..", "live/ep-table.json"))).data;
+  const status = computeStatus({ adapters: ADAPTERS, snapshots, today, now, jobs, previous, runUrl: runUrlFrom(env), nflverse, model, epTable });
 
   const client = o.issues ?? (env.GITHUB_TOKEN && env.GITHUB_REPOSITORY ? githubIssues(env.GITHUB_REPOSITORY, env.GITHUB_TOKEN) : undefined);
   if (o.noIssues || !client) {
@@ -332,6 +337,23 @@ export async function runHealth(o: HealthRun): Promise<Status> {
   for (const s of status.stages) console.log(`  ${s.status.padEnd(7)} stage ${s.id}: ${s.detail}`);
   console.log(`Wrote ${out}`);
   return status;
+}
+
+/**
+ * Stage results from the workflow's `needs` context: one per job, plus one per job output
+ * named `stage-<id>`, for a stage that is a step inside a job (the EP table, `live-model`,
+ * runs in the nflverse job). Pure. Exported for tests.
+ */
+export function jobsFromNeeds(json: string | undefined): Record<string, string> {
+  const needs = JSON.parse(json || "{}") as Record<string, { result: string; outputs?: Record<string, string> }>;
+  const jobs: Record<string, string> = {};
+  for (const [id, job] of Object.entries(needs)) {
+    jobs[id] = job.result;
+    for (const [key, value] of Object.entries(job.outputs ?? {})) {
+      if (key.startsWith("stage-") && value) jobs[key.slice("stage-".length)] = value;
+    }
+  }
+  return jobs;
 }
 
 const runUrlFrom = (env: NodeJS.ProcessEnv) =>
