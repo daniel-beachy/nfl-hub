@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { epTableSchema, expectedPoints } from "../../shared/ep.ts";
+import { epTableSchema, expectedPoints, type ScoreValues } from "../../shared/ep.ts";
 import type { Row } from "../nflverse/read.ts";
-import { buildEpTable, EpAccumulator, fallbacks, MIN_PLAYS, sanityProblems } from "./build.ts";
+import { buildEpTable, EpAccumulator, fallbacks, measureScores, MIN_PLAYS, sanityProblems } from "./build.ts";
+
+const SCORES: ScoreValues = { season: 2025, touchdown: [5.81, 6.15], fieldGoal: [1.86, 2.6], safety: -3.51, plays: { touchdowns: 1382, fieldGoals: 976, safeties: 12 } };
 
 const row = (ep: number | null, down: number | null, ydstogo: number | null, yards: number | null, seconds: number | null = 1500): Row => ({
   ep, down, ydstogo, yardline_100: yards, half_seconds_remaining: seconds,
@@ -78,7 +80,7 @@ describe("sanity checks for the real table", () => {
   // A football-shaped made-up table passes; break each property and it fails.
   function table(value: (down: number, yards: number) => number) {
     const ep = [0, 1].map(() => [1, 2, 3, 4].map((down) => [0, 1, 2, 3].map(() => Array.from({ length: 99 }, (_, i) => value(down, i + 1)))));
-    return epTableSchema.parse({ schemaVersion: 1, builtAt: "now", seasons: [2016, 2025], plays: 400_000, ep });
+    return epTableSchema.parse({ schemaVersion: 1, builtAt: "now", seasons: [2016, 2025], plays: 400_000, ep, scores: SCORES });
   }
   const good = (down: number, yards: number) => 6 - 0.07 * yards - 0.5 * (down - 1);
   it("passes a sensible table", () => expect(sanityProblems(table(good))).toEqual([]));
@@ -87,5 +89,35 @@ describe("sanity checks for the real table", () => {
     expect(sanityProblems(table((d, y) => good(d, y) + 1)).join()).toMatch(/own 1/);
     expect(sanityProblems(table((d, y) => 6 - 0.07 * y + 0.3 * (d - 1))).join()).toMatch(/does not beat 4th/);
     expect(sanityProblems({ ...table(good), plays: 10 }).join()).toMatch(/only 10 plays/);
+  });
+  it("catches missing score values, values from another season, too few scoring plays, and late scores worth less", () => {
+    expect(sanityProblems({ ...table(good), scores: undefined }).join()).toMatch(/no score values/);
+    expect(sanityProblems({ ...table(good), scores: { ...SCORES, season: 2024 } }).join()).toMatch(/not the table's last season/);
+    expect(sanityProblems({ ...table(good), scores: { ...SCORES, plays: { ...SCORES.plays, safeties: 1 } } }).join()).toMatch(/too few plays/);
+    expect(sanityProblems({ ...table(good), scores: { ...SCORES, touchdown: [6.2, 5.8] } }).join()).toMatch(/late in a half/);
+  });
+});
+
+describe("score values", () => {
+  const s = (more: Record<string, unknown>) => ({ ep: 2, epa: 1, half_seconds_remaining: 1000, touchdown: 0, safety: 0, posteam: "A", td_team: null, play_type: "pass", field_goal_result: null, ...more });
+  it("are the median of ep + epa per kind of score and late-half flag, offensive touchdowns on passes and runs only", () => {
+    const rows = [
+      s({ touchdown: 1, td_team: "A", ep: 3, epa: 2.8 }), s({ touchdown: 1, td_team: "A", ep: 1, epa: 4.9 }), s({ touchdown: 1, td_team: "A", ep: 4, epa: 2, play_type: "run" }),
+      s({ touchdown: 1, td_team: "A", ep: 4, epa: 2.3, half_seconds_remaining: 100 }),
+      s({ touchdown: 1, td_team: "B", ep: 2, epa: -8 }), // the defense scored
+      s({ touchdown: 1, td_team: "A", ep: 0, epa: 9, play_type: "kickoff" }), // a return
+      s({ play_type: "field_goal", field_goal_result: "made", ep: 2, epa: -0.1 }), s({ play_type: "field_goal", field_goal_result: "made", ep: 2, epa: 0.1 }),
+      s({ play_type: "field_goal", field_goal_result: "missed", ep: 2, epa: -2 }),
+      s({ play_type: "field_goal", field_goal_result: "made", ep: 1, epa: 1.8, half_seconds_remaining: 5 }),
+      s({ safety: 1, ep: -0.5, epa: -3 }),
+      s({ touchdown: 1, td_team: "A", ep: Number.NaN, epa: 1 }),
+    ];
+    expect(measureScores(rows, 2025)).toEqual({ season: 2025, touchdown: [5.9, 6.3], fieldGoal: [2, 2.8], safety: -3.5, plays: { touchdowns: 4, fieldGoals: 3, safeties: 1 } });
+  });
+  it("are null when a kind of score is missing, and go into the table", () => {
+    expect(measureScores([s({ touchdown: 1, td_team: "A" })], 2025)).toBeNull();
+    const acc = new EpAccumulator();
+    acc.add([1, 2, 3, 4].map((d) => row(1, d, 10, 50)));
+    expect(buildEpTable(acc, [2016, 2025], "now", SCORES).scores).toEqual(SCORES);
   });
 });

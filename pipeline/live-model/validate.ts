@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeSummary } from "../../app/src/lib/espn/game.ts";
 import { parseSummary } from "../../app/src/lib/espn/schemas.ts";
-import { expectedPoints, TOUCHDOWN_VALUE, type EpTable } from "../../shared/ep.ts";
+import { expectedPoints, type EpTable, type ScoreValues } from "../../shared/ep.ts";
 import { estimateEpa, secondsLeftInHalf, teamEpa, type EpaPlay, type PlayEpa } from "../../shared/epa.ts";
 import { isMain, parseArgs, REPO_ROOT, writeFileAtomic } from "../lib/files.ts";
 import { createHttp } from "../lib/http.ts";
@@ -10,7 +10,7 @@ import { DATASETS } from "../nflverse/datasets.ts";
 import type { Row } from "../nflverse/read.ts";
 import { listAssets } from "../nflverse/download.ts";
 import { loadDataset } from "../nflverse/stage.ts";
-import { buildEpTable, EP_COLUMNS, EpAccumulator, FIRST_SEASON } from "./build.ts";
+import { buildEpTable, EP_COLUMNS, EpAccumulator, FIRST_SEASON, measureScores } from "./build.ts";
 
 // Validation of the live EPA estimate (plan 9.4, M2-3): run `estimateEpa` over every game
 // of a season, with plays built from nflverse rows the way ESPN sends them, and compare
@@ -21,7 +21,8 @@ import { buildEpTable, EP_COLUMNS, EpAccumulator, FIRST_SEASON } from "./build.t
 // Reports the numbers whether or not they meet the targets. It does not tune anything.
 
 export const TARGET_CORRELATION = 0.95;
-export const TARGET_TEAM_SHARE = 0.9;
+/** 90% in the plan until Dan relaxed it on 2026-12-07 (plan 9.4): the number is labeled "estimated" and replaced by official EPA the next morning. */
+export const TARGET_TEAM_SHARE = 0.8;
 export const TEAM_TOLERANCE = 2.0;
 
 /** The ESPN summaries checked by default: fixtures recorded with `npm run live-fixture`. */
@@ -32,6 +33,7 @@ const PBP_COLUMNS = [
   "game_id", "play_id", "home_team", "away_team", "posteam", "qtr", "time", "down", "ydstogo", "yardline_100",
   "play_type", "desc", "total_home_score", "total_away_score", "epa", "pass", "rush",
   "sack", "interception", "complete_pass", "touchdown", "td_team", "field_goal_result", "two_point_attempt", "ep",
+  "half_seconds_remaining", "safety",
 ] as const;
 
 const num = (v: Row[string] | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -83,7 +85,8 @@ export interface GamePlays {
 
 /**
  * Pure: one game's nflverse rows (in order) as ESPN-shaped plays. `start` is the row's own
- * state; `end` is the state of the next row with a snap; scores are after the play; a try
+ * state; `end` is the state of the next row with a snap; scores are after the play (never
+ * lower than the play before's, as some out-of-order nflverse timeout rows are); a try
  * is dropped and its points carried into its touchdown (and any timeout rows between),
  * except points the defense scores on it, which stay a play of their own, as on ESPN.
  */
@@ -92,8 +95,9 @@ export function toEpaPlays(gameRows: readonly Row[]): GamePlays {
   const rows: Row[] = [];
   for (let i = 0; i < gameRows.length; i++) {
     const r = gameRows[i]!;
-    const homeScore = num(r.total_home_score) ?? plays.at(-1)?.homeScore ?? 0;
-    const awayScore = num(r.total_away_score) ?? plays.at(-1)?.awayScore ?? 0;
+    // Scores never go down: nflverse lists a few timeout rows out of order, with an older score.
+    const homeScore = Math.max(num(r.total_home_score) ?? 0, plays.at(-1)?.homeScore ?? 0);
+    const awayScore = Math.max(num(r.total_away_score) ?? 0, plays.at(-1)?.awayScore ?? 0);
     const last = plays.at(-1);
     const defenseScored = last !== undefined && (r.posteam === r.home_team ? awayScore > last.awayScore : homeScore > last.homeScore);
     if (isTry(r) && !defenseScored) {
@@ -158,30 +162,22 @@ export interface Pair {
   tags: string[];
 }
 
-/** A what-if, reported but not applied to the estimator (plan 9.4: report, do not tune): the value of an offensive touchdown in place of 7. */
-export interface WhatIf {
-  touchdown: number;
-}
-
 export interface TeamGame {
   game: string;
   team: string;
   est: number;
-  /** The estimate under the what-ifs. */
-  estIf: number;
   off: number;
   /** nflverse's usual offensive total: every row with pass or rush = 1, penalties included. */
   offAll: number;
 }
 
 /** Pure: compare one game. Plays are compared where the estimator counts them (passes and rushes) and also, for the record, kicks. */
-export function compareGame(game: string, gp: GamePlays, home: string, away: string, table: EpTable, whatIf: WhatIf = { touchdown: TOUCHDOWN_VALUE }): { pairs: Pair[]; ifPairs: Pair[]; kicks: Pair[]; teams: TeamGame[]; noEstimate: number } {
+export function compareGame(game: string, gp: GamePlays, home: string, away: string, table: EpTable): { pairs: Pair[]; kicks: Pair[]; teams: TeamGame[]; noEstimate: number } {
   const results: PlayEpa[] = estimateEpa(gp.plays, home, table);
-  const ifPairs: Pair[] = [];
   const pairs: Pair[] = [];
   const kicks: Pair[] = [];
   let noEstimate = 0;
-  const totals = new Map<string, TeamGame>([home, away].map((t) => [t, { game, team: t, est: 0, estIf: 0, off: 0, offAll: 0 }]));
+  const totals = new Map<string, TeamGame>([home, away].map((t) => [t, { game, team: t, est: 0, off: 0, offAll: 0 }]));
   gp.plays.forEach((p, i) => {
     const r = gp.rows[i]!;
     const res = results[i]!;
@@ -204,17 +200,13 @@ export function compareGame(game: string, gp: GamePlays, home: string, away: str
     }
     if (!res.counts) return;
     pairs.push({ est: res.epa, off, kind: res.kind, tags });
-    const offenseTd = r.touchdown === 1 && r.td_team === r.posteam;
-    const estIf = res.epa + (offenseTd ? whatIf.touchdown - TOUCHDOWN_VALUE : 0);
-    ifPairs.push({ est: estIf, off, kind: res.kind, tags });
     const t = totals.get(res.offense ?? "");
     if (t) {
       t.est += res.epa;
-      t.estIf += estIf;
       t.off += off;
     }
   });
-  return { pairs, ifPairs, kicks, teams: [...totals.values()], noEstimate };
+  return { pairs, kicks, teams: [...totals.values()], noEstimate };
 }
 
 export interface Summary {
@@ -261,23 +253,25 @@ if (isMain(import.meta.url)) {
   const http = createHttp();
   const assets = await listAssets(http, DATASETS.pbp.tag);
 
-  // The table, from the seasons before the one checked, so the check is out of sample.
+  // The table and its score values, from the seasons before the one checked, built as
+  // build.ts builds the published one, so the check is out of sample.
   const acc = new EpAccumulator();
-  const tdValues: number[] = [];
+  const seasonScores: ScoreValues[] = [];
   for (let s = FIRST_SEASON; s < season; s++) {
-    const { rows: train } = await loadDataset(http, DATASETS.pbp, s, [...EP_COLUMNS, "epa", "touchdown", "td_team", "posteam", "play_type"], { assets });
+    const { rows: train } = await loadDataset(http, DATASETS.pbp, s, EP_COLUMNS, { assets });
     acc.add(train);
-    // What nflverse counts an offensive touchdown as: ep + epa on the scoring snap.
-    for (const r of train) {
-      if (r.touchdown === 1 && r.td_team === r.posteam && (r.play_type === "pass" || r.play_type === "run") && typeof r.ep === "number" && typeof r.epa === "number") tdValues.push(r.ep + r.epa);
-    }
+    const sc = measureScores(train, s);
+    if (sc) seasonScores.push(sc);
   }
-  tdValues.sort((a, b) => a - b);
-  const tdValue = Math.round(tdValues[tdValues.length >> 1]! * 100) / 100;
-  const table = buildEpTable(acc, [FIRST_SEASON, season - 1], new Date().toISOString());
-  console.log(`Table ${FIRST_SEASON}-${season - 1}: ${table.plays} plays`);
+  const scores = seasonScores.find((sc) => sc.season === season - 1);
+  if (!scores) throw new Error(`No score values for ${season - 1}`);
+  const table = buildEpTable(acc, [FIRST_SEASON, season - 1], new Date().toISOString(), scores);
+  /** The same table without score values: plain points (touchdown 7, field goal 3, safety -2), the estimator as first built. */
+  const plain: EpTable = { ...table, scores: undefined };
+  console.log(`Table ${FIRST_SEASON}-${season - 1}: ${table.plays} plays; scores from ${scores.season}: touchdown ${scores.touchdown.join(" / ")}, field goal ${scores.fieldGoal.join(" / ")}, safety ${scores.safety}`);
 
   const { rows, file } = await loadDataset(http, DATASETS.pbp, season, PBP_COLUMNS, { assets });
+  const ownScores = measureScores(rows, season);
   const games = new Map<string, Row[]>();
   for (const r of rows) {
     const id = String(r.game_id);
@@ -285,37 +279,38 @@ if (isMain(import.meta.url)) {
     games.get(id)!.push(r);
   }
   const pairs: Pair[] = [];
-  const ifPairs: Pair[] = [];
+  const plainPairs: Pair[] = [];
   const kicks: Pair[] = [];
   const teams: TeamGame[] = [];
+  const plainTeams: TeamGame[] = [];
   let noEstimate = 0;
   for (const [id, g] of games) {
     g.sort((a, b) => Number(a.play_id) - Number(b.play_id));
-    const c = compareGame(id, toEpaPlays(g), String(g[0]!.home_team), String(g[0]!.away_team), table, { touchdown: tdValue });
+    const gp = toEpaPlays(g);
+    const [home, away] = [String(g[0]!.home_team), String(g[0]!.away_team)];
+    const c = compareGame(id, gp, home, away, table);
+    const p = compareGame(id, gp, home, away, plain);
     pairs.push(...c.pairs);
-    ifPairs.push(...c.ifPairs);
     kicks.push(...c.kicks);
     teams.push(...c.teams);
+    plainPairs.push(...p.pairs);
+    plainTeams.push(...p.teams);
     noEstimate += c.noEstimate;
   }
+  const share = (ts: readonly TeamGame[], vs: (t: TeamGame) => number = (t) => t.off) => ts.filter((t) => Math.abs(t.est - vs(t)) <= TEAM_TOLERANCE).length / ts.length;
+  const meanAbs = (ts: readonly TeamGame[], vs: (t: TeamGame) => number = (t) => t.off) => ts.reduce((a, t) => a + Math.abs(t.est - vs(t)), 0) / ts.length;
   const all = summarize(pairs);
-  const within = teams.filter((t) => Math.abs(t.est - t.off) <= TEAM_TOLERANCE).length / teams.length;
-  const withinAll = teams.filter((t) => Math.abs(t.est - t.offAll) <= TEAM_TOLERANCE).length / teams.length;
-  const teamMae = teams.reduce((a, t) => a + Math.abs(t.est - t.off), 0) / teams.length;
-  const teamMaeAll = teams.reduce((a, t) => a + Math.abs(t.est - t.offAll), 0) / teams.length;
-  const share = (ts: readonly TeamGame[], est: (t: TeamGame) => number) => ts.filter((t) => Math.abs(est(t) - t.off) <= TEAM_TOLERANCE).length / ts.length;
-  const meanAbs = (ts: readonly TeamGame[], est: (t: TeamGame) => number) => ts.reduce((a, t) => a + Math.abs(est(t) - t.off), 0) / ts.length;
-  const ifAll = summarize(ifPairs);
-  const td2025 = rows.filter((r) => r.touchdown === 1 && r.td_team === r.posteam && (r.play_type === "pass" || r.play_type === "run") && typeof r.ep === "number" && typeof r.epa === "number").map((r) => (r.ep as number) + (r.epa as number)).sort((a, b) => a - b);
-  const tdValue2025 = td2025[td2025.length >> 1]!;
+  const plainAll = summarize(plainPairs);
+  const within = share(teams);
+  const withinCount = teams.filter((t) => Math.abs(t.est - t.off) <= TEAM_TOLERANCE).length;
   const corrOk = all.correlation >= TARGET_CORRELATION;
   const shareOk = within >= TARGET_TEAM_SHARE;
-  console.log(`${games.size} games, ${all.n} plays: r ${f(all.correlation)}, MAE ${f(all.mae)}; team-games within ${TEAM_TOLERANCE}: ${pct(within)} (${pct(withinAll)} against nflverse's usual totals)`);
+  console.log(`${games.size} games, ${all.n} plays: r ${f(all.correlation)}, MAE ${f(all.mae)}; team-games within ${TEAM_TOLERANCE}: ${pct(within)} (plain points: ${pct(share(plainTeams))})`);
 
   // The real ESPN check: the same estimator on what the browser receives.
   const games2 = await loadDataset(http, DATASETS.games, null, ["game_id", "season", "espn", "home_team", "away_team", "home_score", "away_score"]);
   const espnLines: string[] = [];
-  const espnTeams: Array<{ diff: number; diffIf: number }> = [];
+  const espnTeams: Array<{ diff: number; diffPlain: number }> = [];
   for (const id of espnIds) {
     const path = join(REPO_ROOT, "app/src/lib/espn/fixtures", `summary-${id}.json`);
     const g = games2.rows.find((r) => String(r.espn) === id);
@@ -327,26 +322,19 @@ if (isMain(import.meta.url)) {
     if (!parsed.ok) throw new Error(`${path}: ${parsed.error}`);
     const live = normalizeSummary(parsed.value, 0)!;
     const results = estimateEpa(live.plays, live.home, table);
-
+    const resultsPlain = estimateEpa(live.plays, live.home, plain);
     const gid = String(g.game_id);
-    const c = compareGame(gid, toEpaPlays((games.get(gid) ?? []).sort((a, b) => Number(a.play_id) - Number(b.play_id))), String(g.home_team), String(g.away_team), table);
+    const c = compareGame(gid, toEpaPlays(games.get(gid) ?? []), String(g.home_team), String(g.away_team), table);
     for (const team of [live.away, live.home]) {
       const est = teamEpa(results, team);
+      const estPlain = teamEpa(resultsPlain, team);
       const fromRows = c.teams.find((t) => t.team === team)!;
-      // The what-if on ESPN's plays: an offensive touchdown worth tdValue.
-      let estIf = 0;
-      results.forEach((r, i) => {
-        if (!r.counts || r.epa === null || r.offense !== team) return;
-        const p = live.plays[i]!;
-        const prev = live.plays[i - 1];
-        const gained = team === live.home ? p.homeScore - (prev?.homeScore ?? 0) : p.awayScore - (prev?.awayScore ?? 0);
-        estIf += r.epa + (gained >= 6 ? tdValue - TOUCHDOWN_VALUE : 0);
-      });
-      espnTeams.push({ diff: est.epa - fromRows.off, diffIf: estIf - fromRows.off });
-      espnLines.push(`| ${gid} | ${team} | ${est.plays} | ${f(est.epa, 1)} | ${f(fromRows.est, 1)} | ${f(fromRows.off, 1)} | ${f(fromRows.offAll, 1)} | ${f(estIf, 1)} |`);
+      espnTeams.push({ diff: est.epa - fromRows.off, diffPlain: estPlain.epa - fromRows.off });
+      espnLines.push(`| ${gid} | ${team} | ${est.plays} | ${f(est.epa, 1)} | ${f(fromRows.est, 1)} | ${f(fromRows.off, 1)} | ${f(fromRows.offAll, 1)} | ${f(estPlain.epa, 1)} |`);
     }
   }
-  const espnWithin = espnTeams.filter((t) => Math.abs(t.diff) <= TEAM_TOLERANCE).length;
+  const espnWithin = (d: (t: { diff: number; diffPlain: number }) => number) => espnTeams.filter((t) => Math.abs(d(t)) <= TEAM_TOLERANCE).length;
+  const espnMae = (d: (t: { diff: number; diffPlain: number }) => number) => espnTeams.reduce((a, t) => a + Math.abs(d(t)), 0) / espnTeams.length;
 
   const groups: Array<[string, (p: Pair) => boolean]> = [
     ["pass", (p) => p.kind === "pass"],
@@ -366,47 +354,52 @@ if (isMain(import.meta.url)) {
   ];
   const worstTeams = [...teams].sort((a, b) => Math.abs(b.est - b.off) - Math.abs(a.est - a.off)).slice(0, 5);
   const ep = (down: number, distance: number, yards: number) => f(expectedPoints(table, { down, distance, yardsToEndzone: yards, secondsLeftInHalf: 1800 }), 2);
+  const scoreRow = (sc: ScoreValues, note = "") => `| ${sc.season}${note} | ${f(sc.touchdown[0], 2)} | ${f(sc.touchdown[1], 2)} | ${f(sc.fieldGoal[0], 2)} | ${f(sc.fieldGoal[1], 2)} | ${f(sc.safety, 2)} | ${sc.plays.touchdowns} / ${sc.plays.fieldGoals} / ${sc.plays.safeties} |`;
+  const tol = TEAM_TOLERANCE.toFixed(1);
 
   const doc = `# Live EPA: how close the estimate is
 
 Written by \`pipeline/live-model/validate.ts\` (\`npm run ep-validate\`); rerun it to refresh. Plan 9.4 says what the estimator is and why; \`shared/epa.ts\` has its rules.
 
-During a game the app estimates EPA from ESPN's play states with an expected-points lookup table (\`data/live/ep-table.json\`, \`docs/DATA-CONTRACT.md\` 8) and labels it "estimated". The next day nflverse's official EPA replaces it. This page measures how far apart the two are, against the targets the plan set before shipping: per-play correlation at least ${TARGET_CORRELATION}, and team game totals within ${TEAM_TOLERANCE.toFixed(1)} EPA for at least ${pct(TARGET_TEAM_SHARE).replace(".0", "")} of team-games.
+During a game the app estimates EPA from ESPN's play states with an expected-points lookup table (\`data/live/ep-table.json\`, \`docs/DATA-CONTRACT.md\` 8) and labels it "estimated". The next day nflverse's official EPA replaces it. This page measures how far apart the two are, against the plan's targets: per-play correlation at least ${TARGET_CORRELATION}, and team game totals within ${tol} EPA for at least ${pct(TARGET_TEAM_SHARE).replace(".0", "")} of team-games. (The plan first asked for 90%. Dan relaxed it to 80% on 2026-12-07, because the number is labeled "estimated" and replaced by official EPA the next morning.)
 
 ## Result (${season}, run ${new Date().toISOString().slice(0, 10)})
 
 | Measure | Target | Result | Met? |
 |---|---|---|---|
 | Per-play correlation | ${TARGET_CORRELATION} or more | ${f(all.correlation)} | ${corrOk ? "yes" : "**no**"} |
-| Team-games within ${TEAM_TOLERANCE.toFixed(1)} EPA | ${pct(TARGET_TEAM_SHARE)} or more | ${pct(within)} (${teams.filter((t) => Math.abs(t.est - t.off) <= TEAM_TOLERANCE).length} of ${teams.length}) | ${shareOk ? "yes" : "**no**"} |
+| Team-games within ${tol} EPA | ${pct(TARGET_TEAM_SHARE)} or more | ${pct(within)} (${withinCount} of ${teams.length}) | ${shareOk ? "yes" : "**no**"} |
 | Per-play mean absolute error | (none set) | ${f(all.mae)} EPA | |
 | Per-play mean error (estimate minus official) | (none set) | ${f(all.bias)} EPA | |
-| Team-game mean absolute error | (none set) | ${f(teamMae, 2)} EPA | |
+| Team-game mean absolute error | (none set) | ${f(meanAbs(teams), 2)} EPA | |
 
-${corrOk && shareOk ? "**Both targets are met.**" : "**Not every target is met. The estimator has not been tuned; what to do is Dan's call (plan 9.4: \"move to a small regression before shipping\").**"}
+${corrOk && shareOk ? "**Both targets are met.**" : "**Not every target is met. The estimator has not been tuned further; what to do is Dan's call (plan 9.4).**"}
 
 How it was measured:
 
 - **Games:** all ${games.size} games of ${season} in nflverse \`${file.name}\` (updated ${file.updatedAt}), regular season and playoffs.
-- **Table:** built the same way as the published one but from ${FIRST_SEASON} to ${season - 1} only (${table.plays} plays), so ${season} is out of sample. Sample values (early in a half): 1st and 10 at one's own 25 ${ep(1, 10, 75)}, at midfield ${ep(1, 10, 50)}, at the opponent's 20 ${ep(1, 10, 20)}; 1st and goal at the 1 ${ep(1, 1, 1)}.
-- **Plays:** each nflverse row turned into the play ESPN would send: \`start\` from the row (\`posteam\`, \`down\`, \`ydstogo\`, \`yardline_100\`), \`end\` from the next row with a snap, the score after the play from \`total_home_score\` and \`total_away_score\`, and ESPN's play type words from \`play_type\` and \`desc\`. Extra-point and two-point rows are dropped and their points carried into the touchdown, as ESPN does; points the defense scores on a try stay a play of their own, as ESPN sends them ("Defensive PAT Conversion", seen in GB at DAL below). The ESPN check below gives the same team totals from ESPN's own plays as from these rows, so the conversion is faithful.
+- **Table:** built the same way as the published one but from ${FIRST_SEASON} to ${season - 1} only (${table.plays} plays), with score values from ${season - 1}, so ${season} is out of sample on both. Sample values (early in a half): 1st and 10 at one's own 25 ${ep(1, 10, 75)}, at midfield ${ep(1, 10, 50)}, at the opponent's 20 ${ep(1, 10, 20)}; 1st and goal at the 1 ${ep(1, 1, 1)}.
+- **Plays:** each nflverse row turned into the play ESPN would send: \`start\` from the row (\`posteam\`, \`down\`, \`ydstogo\`, \`yardline_100\`), \`end\` from the next row with a snap, the score after the play from \`total_home_score\` and \`total_away_score\` (never lower than the play before's: nflverse lists a few timeout rows out of order with an older score), and ESPN's play type words from \`play_type\` and \`desc\`. Extra-point and two-point rows are dropped and their points carried into the touchdown, as ESPN does; points the defense scores on a try stay a play of their own, as ESPN sends them ("Defensive PAT Conversion", seen in GB at DAL below). The ESPN check below gives the same team totals from ESPN's own plays as from these rows, so the conversion is faithful.
 - **Compared:** the plays the estimator counts (passes, including sacks and scrambles, and rushes; not kneels, penalties with no play, or kicks) where nflverse has an \`epa\`: ${all.n} plays. ${noEstimate} nflverse pass or run rows got no estimate (no usable state).
-- **Team-games:** a team's estimated total over those plays against nflverse's total over the same plays. Against nflverse's usual offensive total (every row with \`pass\` or \`rush\` = 1, which includes plays wiped out by penalties, which the estimator does not count) ${pct(withinAll)} are within ${TEAM_TOLERANCE.toFixed(1)}, mean absolute difference ${f(teamMaeAll, 2)}.
+- **Team-games:** a team's estimated total over those plays against nflverse's total over the same plays. Against nflverse's usual offensive total (every row with \`pass\` or \`rush\` = 1, which includes plays wiped out by penalties, which the estimator does not count) ${pct(share(teams, (t) => t.offAll))} are within ${tol}, mean absolute difference ${f(meanAbs(teams, (t) => t.offAll), 2)}.
 
-## Where the estimate misses
+## Score values
 
-One cause stands out, and it is not the lookup table itself:
+nflverse does not count a score as its points. Its \`epa\` on a scoring snap is the points minus what the other team is then expected to score from the kickoff (or, after a safety, the free kick) that follows, minus \`ep\` before the snap. So \`ep + epa\` is what it counts the score as. The table carries those values, measured as the median of \`ep + epa\` over one season's offensive touchdowns on passes and runs, made field goals and safeties. Touchdowns and field goals are split by the table's late-half flag (last two minutes of a half), when the other team has little time to answer. A defensive touchdown is the touchdown value with the sign turned.
 
-- **Touchdowns are worth less in nflverse than 7.** nflverse counts an offensive touchdown as worth about ${f(tdValue, 2)}, not 7: its EPA is that minus the EP before the snap (the median of \`ep + epa\` on ${FIRST_SEASON} to ${season - 1} touchdown plays; ${f(tdValue2025, 2)} in ${season} itself, perhaps because recent kickoff rules put the ball further up the field after a touchback). It subtracts what the other team is expected to score after the kickoff that follows. \`shared/epa.ts\` counts 7 ("no allowance for the kickoff that follows, as nflfastR"), which is not what nflfastR does. Every touchdown is overstated by about ${f(TOUCHDOWN_VALUE - tdValue, 1)}, and with two or three a team-game that alone moves the total by 2 to 4. Field goals show the same pattern (see the kicks table) but are not counted in offensive totals.
+| Season | Touchdown | Touchdown, late | Field goal | Field goal, late | Safety | Plays (TD / FG / safety) |
+|---|---|---|---|---|---|---|
+${seasonScores.map((sc) => scoreRow(sc, sc.season === season - 1 ? " (used here)" : "")).join("\n")}
+${ownScores ? scoreRow(ownScores, " (the season checked; not used)") : ""}
 
-What the targets would read with touchdowns valued as nflverse does (computed here only; the estimator is **not** changed, that is Dan's call). What is left after that is spread over passes and rushes, with fourth downs and the last two minutes of a half the worst groups (table below).
+The values sit still for years and then step when the kickoff rules change (the 2024 dynamic kickoff), so the table takes them from its **last season alone**, not an average: an average over the seasons would lag a rule change for years, and one season has well over a thousand touchdowns. The safety is about -3.5 every season, not -2, so it is measured the same way. During a season, the published table's values are from the season before; if the rules change mid-season, the estimate lags until the season ends. The plain points of the first build (touchdown 7, field goal 3, safety -2) remain only as the fallback for a table without these values.
 
-| Variant | Per-play correlation | Per-play mean abs. error | Team-games within ${TEAM_TOLERANCE.toFixed(1)} | Team-game mean abs. error |
+| Estimator | Per-play correlation | Per-play mean abs. error | Team-games within ${tol} | Team-game mean abs. error |
 |---|---|---|---|---|
-| As built | ${f(all.correlation)} | ${f(all.mae)} | ${pct(within)} | ${f(teamMae, 2)} |
-| An offensive touchdown worth ${f(tdValue, 2)} | ${f(ifAll.correlation)} | ${f(ifAll.mae)} | ${pct(share(teams, (t) => t.estIf))} | ${f(meanAbs(teams, (t) => t.estIf), 2)} |
+| Plain points (as first built) | ${f(plainAll.correlation)} | ${f(plainAll.mae)} | ${pct(share(plainTeams))} | ${f(meanAbs(plainTeams), 2)} |
+| Score values from ${season - 1} (as built now) | ${f(all.correlation)} | ${f(all.mae)} | ${pct(within)} | ${f(meanAbs(teams), 2)} |
 
-By play group, as built:
+## Where the estimate still misses
 
 Plays the estimator counts, grouped; a play can be in several groups. Sorted by each group's share of the total absolute error. Bias is estimate minus official.
 
@@ -428,13 +421,13 @@ ${worstTeams.map((t) => `| ${t.game} | ${t.team} | ${f(t.est, 1)} | ${f(t.off, 1
 
 ## Check on real ESPN data
 
-The rows above are cleaner than what the browser gets. Here the estimator runs on real ESPN summaries of finished ${season} games (\`app/src/lib/espn/fixtures/summary-{id}.json\`, recorded with \`npm run live-fixture\`) through the app's own parser, and its team totals are set against the same game's nflverse rows. "ESPN estimate" is what the app would show; "rows estimate" is the estimator on nflverse-derived plays; "official" is nflverse on the plays the estimator counts; "official, usual" is nflverse's usual total; "ESPN, touchdown at ${f(tdValue, 2)}" is the ESPN estimate with the what-if above.
+The rows above are cleaner than what the browser gets. Here the estimator runs on real ESPN summaries of finished ${season} games (\`app/src/lib/espn/fixtures/summary-{id}.json\`, recorded with \`npm run live-fixture\`) through the app's own parser, and its team totals are set against the same game's nflverse rows. "ESPN estimate" is what the app would show; "rows estimate" is the estimator on nflverse-derived plays; "official" is nflverse on the plays the estimator counts; "official, usual" is nflverse's usual total; "ESPN, plain points" is the ESPN estimate as first built.
 
-| Game | Team | ESPN plays counted | ESPN estimate | Rows estimate | Official | Official, usual | ESPN, touchdown at ${f(tdValue, 2)} |
+| Game | Team | ESPN plays counted | ESPN estimate | Rows estimate | Official | Official, usual | ESPN, plain points |
 |---|---|---|---|---|---|---|---|
 ${espnLines.join("\n")}
 
-${espnTeams.length ? `As built, ${espnWithin} of ${espnTeams.length} ESPN team totals are within ${TEAM_TOLERANCE.toFixed(1)} EPA of the official total on the same plays (mean absolute difference ${f(espnTeams.reduce((a, t) => a + Math.abs(t.diff), 0) / espnTeams.length, 2)}); with touchdowns at ${f(tdValue, 2)}, ${espnTeams.filter((t) => Math.abs(t.diffIf) <= TEAM_TOLERANCE).length} of ${espnTeams.length} (mean absolute difference ${f(espnTeams.reduce((a, t) => a + Math.abs(t.diffIf), 0) / espnTeams.length, 2)}).` : "No ESPN fixtures were found."}
+${espnTeams.length ? `${espnWithin((t) => t.diff)} of ${espnTeams.length} ESPN team totals are within ${tol} EPA of the official total on the same plays (mean absolute difference ${f(espnMae((t) => t.diff), 2)}); with plain points it was ${espnWithin((t) => t.diffPlain)} of ${espnTeams.length} (${f(espnMae((t) => t.diffPlain), 2)}).` : "No ESPN fixtures were found."}
 `;
   if (args["dry-run"]) console.log(doc);
   else {

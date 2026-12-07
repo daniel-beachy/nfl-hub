@@ -51,6 +51,15 @@ describe("nflverse rows as ESPN plays", () => {
     expect(plays[4]!.start.down).toBeNull();
   });
 
+  it("never lets the score go down, as an out-of-order timeout row would make it", () => {
+    const rows = [
+      row({ play_type: "run", down: 1, ydstogo: 10, yardline_100: 30, total_home_score: 14, total_away_score: 37 }),
+      row({ play_type: null, desc: "Timeout #2 by A", down: null, total_home_score: 14, total_away_score: 30 }),
+      row({ play_type: "run", down: 2, ydstogo: 6, yardline_100: 26, total_home_score: 14, total_away_score: 37 }),
+    ];
+    expect(toEpaPlays(rows).plays.map((p) => `${p.homeScore}-${p.awayScore}`)).toEqual(["14-37", "14-37", "14-37"]);
+  });
+
   it("compares the plays the estimator counts, per play and per team", () => {
     const rows = [
       row({ play_type: "run", rush: 1, down: 1, ydstogo: 10, yardline_100: 75, epa: 0.2 }),

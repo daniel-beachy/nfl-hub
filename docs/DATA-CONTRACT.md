@@ -243,13 +243,21 @@ Rules:
   "schemaVersion": 1, "builtAt": "2026-12-05T08:10:00.000Z",
   "seasons": [2016, 2025],               // play-by-play used: 2016 to last season
   "plays": 407152,                       // rows that went into the averages
-  "ep": [ [ [ [0.912, ...99 values], ...4 distance buckets ], ...4 downs ], ...2 ]
+  "ep": [ [ [ [0.912, ...99 values], ...4 distance buckets ], ...4 downs ], ...2 ],
   // ep[late][down - 1][distance bucket][yards to end zone - 1], expected points for the offense
+  "scores": {                            // optional (added 2026-12-07); what a score is worth to the offense
+    "season": 2025,                      // measured from this season alone: the table's last
+    "touchdown": [5.80, 6.15],           // [early, late] in the half, try included
+    "fieldGoal": [1.84, 2.85],           // [early, late]
+    "safety": -3.50,                     // to the offense that gave it up
+    "plays": { "touchdowns": 1382, "fieldGoals": 976, "safeties": 12 }
+  }
 }
 ```
 
 - **Index.** `late` is 1 with 120 seconds or less left in the half (or overtime period), else 0. Distance buckets are 1-2, 3-6, 7-10 and 11 or more yards to go. Yards to the end zone run 1 to 99. Look values up with `expectedPoints`, which clamps out-of-range input.
 - **Source.** nflverse `play_by_play_{season}.parquet`, column `ep` (nflfastR's expected points before the play), all season types. Rows are kept with a finite `ep`, `down` 1 to 4, `yardline_100` 1 to 99, `ydstogo` at least 1 and a known `half_seconds_remaining`.
 - **Smoothing.** A cell is the count-weighted mean of `ep` over its own yards plus and minus 3. A window with fewer than 30 plays borrows, in order, the same window with the other `late` value, then the nearest distance buckets (each with both `late` values). Where no candidate has 30 (states that hardly happen, such as 1st and 10 inside the 5), the fullest is used, widening the window until it has a play, so every one of the 3,168 cells comes from real plays. Values are rounded to 3 decimals.
-- **Checks before writing.** The schema (every value between -4 and 7); 1st and goal at the opponent's 1 is over 5.0 (nflverse's raw mean there is 5.44); 1st and 10 at one's own 1 is negative; 1st and 10 beats 4th and 10 at 20, 50 and 75 yards to go; at least 100,000 plays. Any failure keeps the previous table and marks the `live-model` stage `error`.
+- **Score values (`scores`).** What nflverse counts each score as: the points minus what the other team is then expected to score from the kickoff (or free kick) that follows, so it moves when kickoff rules change (a touchdown was 6.04 until 2023, 5.84 in 2024, 5.80 in 2025). Measured as the median of `ep + epa` over the last season's offensive touchdowns on passes and runs and its made field goals, each split by `late`, and over its safeties. `estimateEpa` reads them with `scoreValues`: a defensive touchdown is the touchdown value with the sign turned. Optional so a table built before 2026-12-07 still reads; without it the estimator falls back to plain points (7, 3 and -2, `PLAIN_POINTS`). Readers that predate the field ignore it. Ranges in the schema: touchdown 5 to 7, field goal 1 to 3, safety -5 to -2.
+- **Checks before writing.** The schema (every value between -4 and 7, score values in their ranges); 1st and goal at the opponent's 1 is over 5.0 (nflverse's raw mean there is 5.44); 1st and 10 at one's own 1 is negative; 1st and 10 beats 4th and 10 at 20, 50 and 75 yards to go; at least 100,000 plays; score values present, from the table's last season, resting on at least 500 touchdowns, 300 field goals and 3 safeties, and a score late in a half worth at least as much as early. Any failure keeps the previous table and marks the `live-model` stage `error`.
 - Rebuilt on every run (about 4 seconds a season from the cache). It changes only when nflverse rebuilds an old season's file or a new season begins.

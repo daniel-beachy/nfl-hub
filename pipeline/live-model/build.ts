@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { DISTANCE_BUCKETS, distanceBucket, epTableSchema, expectedPoints, LATE_HALF_SECONDS, type EpTable } from "../../shared/ep.ts";
+import { DISTANCE_BUCKETS, distanceBucket, epTableSchema, expectedPoints, LATE_HALF_SECONDS, type EpTable, type ScoreValues } from "../../shared/ep.ts";
 import { seasonForDate } from "../../shared/ids.ts";
 import { isMain, parseArgs, REPO_ROOT, writeFileAtomic } from "../lib/files.ts";
 import { createHttp } from "../lib/http.ts";
@@ -10,14 +10,15 @@ import { loadDataset } from "../nflverse/stage.ts";
 
 // The EP table behind live EPA (plan 9.4, M2-3): mean nflverse `ep` by late-half flag,
 // down, distance bucket and yards to the end zone, smoothed, from play-by-play 2016 to
-// last season. Written to derived/live/ep-table.json, read by the browser with
-// `epTableSchema` (shared/ep.ts).
+// last season, and what a touchdown, field goal and safety are worth (nflverse's values,
+// from the last season only, so kickoff rule changes show at once). Written to
+// derived/live/ep-table.json, read by the browser with `epTableSchema` (shared/ep.ts).
 //   npm run ep-table                        2016 to last season
 //   npm run ep-table -- --seasons 2016-2024
 // Validated (schema and sanity checks) before it is written, so a failure leaves the
 // previous table in place. Run in the daily workflow's nflverse job, after its download.
 
-export const EP_COLUMNS = ["ep", "down", "ydstogo", "yardline_100", "half_seconds_remaining"] as const;
+export const EP_COLUMNS = ["ep", "down", "ydstogo", "yardline_100", "half_seconds_remaining", "epa", "touchdown", "td_team", "posteam", "play_type", "field_goal_result", "safety"] as const;
 export const FIRST_SEASON = 2016;
 /** Yards either side of a cell that its average takes in. */
 export const WINDOW = 3;
@@ -52,6 +53,43 @@ export class EpAccumulator {
   }
 }
 
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+};
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/**
+ * Pure: what nflverse counts each kind of score as, from one season's rows. Its `epa` on a
+ * scoring snap is the score's value minus `ep` before it, so `ep + epa` is the value: the
+ * points minus the other team's expected points after the kickoff (or free kick) that
+ * follows. Taken as the median over offensive touchdowns on passes and runs and over made
+ * field goals, each split by the late-half flag the table uses, and over safeties. Null
+ * when a group has no plays.
+ */
+export function measureScores(rows: readonly Row[], season: number): ScoreValues | null {
+  const td: [number[], number[]] = [[], []];
+  const fg: [number[], number[]] = [[], []];
+  const safety: number[] = [];
+  for (const r of rows) {
+    const { ep, epa, half_seconds_remaining: seconds } = r;
+    if (typeof ep !== "number" || typeof epa !== "number" || !Number.isFinite(ep + epa) || typeof seconds !== "number") continue;
+    const late = seconds <= LATE_HALF_SECONDS ? 1 : 0;
+    if (r.touchdown === 1 && r.td_team === r.posteam && (r.play_type === "pass" || r.play_type === "run")) td[late].push(ep + epa);
+    else if (r.play_type === "field_goal" && r.field_goal_result === "made") fg[late].push(ep + epa);
+    else if (r.safety === 1) safety.push(ep + epa);
+  }
+  if ([...td, ...fg, safety].some((g) => g.length === 0)) return null;
+  return {
+    season,
+    touchdown: [r3(median(td[0])), r3(median(td[1]))],
+    fieldGoal: [r3(median(fg[0])), r3(median(fg[1]))],
+    safety: r3(median(safety)),
+    plays: { touchdowns: td[0].length + td[1].length, fieldGoals: fg[0].length + fg[1].length, safeties: safety.length },
+  };
+}
+
 /** Sum and count of one cell's window of yards (plus and minus `radius`). */
 function windowed(acc: EpAccumulator, late: number, down: number, bucket: number, yard: number, radius: number) {
   let sum = 0;
@@ -81,7 +119,7 @@ export function fallbacks(late: number, bucket: number): Array<[number, number]>
  * that has 30. Where none has (a down and spot that hardly happens), the fullest of them is
  * used, widening the window until it has a play, so every cell is filled from real plays.
  */
-export function buildEpTable(acc: EpAccumulator, seasons: [number, number], builtAt: string): EpTable {
+export function buildEpTable(acc: EpAccumulator, seasons: [number, number], builtAt: string, scores?: ScoreValues): EpTable {
   const ep = [0, 1].map((late) =>
     Array.from({ length: DOWNS }, (_, down) =>
       Array.from({ length: DISTANCE_BUCKETS }, (_, bucket) =>
@@ -96,7 +134,7 @@ export function buildEpTable(acc: EpAccumulator, seasons: [number, number], buil
       ),
     ),
   );
-  return epTableSchema.parse({ schemaVersion: 1, builtAt, seasons, plays: acc.plays, ep });
+  return epTableSchema.parse({ schemaVersion: 1, builtAt, seasons, plays: acc.plays, ep, scores });
 }
 
 /** Football sense the real table must show. Returns the problems found (none is good). Pure. */
@@ -111,6 +149,14 @@ export function sanityProblems(table: EpTable): string[] {
     if (!(at(1, 10, yards) > at(4, 10, yards))) problems.push(`at ${yards} yards to go, 1st and 10 (${at(1, 10, yards)}) does not beat 4th and 10 (${at(4, 10, yards)})`);
   }
   if (table.plays < 100_000) problems.push(`only ${table.plays} plays used`);
+  // Score values: their ranges are in the schema; here, that they rest on a full season.
+  const sc = table.scores;
+  if (!sc) problems.push("no score values");
+  else {
+    if (sc.season !== table.seasons[1]) problems.push(`score values are from ${sc.season}, not the table's last season ${table.seasons[1]}`);
+    if (sc.plays.touchdowns < 500 || sc.plays.fieldGoals < 300 || sc.plays.safeties < 3) problems.push(`score values rest on too few plays: ${JSON.stringify(sc.plays)}`);
+    if (!(sc.touchdown[1] >= sc.touchdown[0] && sc.fieldGoal[1] >= sc.fieldGoal[0])) problems.push(`a score late in a half is worth less than early: ${JSON.stringify(sc)}`);
+  }
   return problems;
 }
 
@@ -126,18 +172,20 @@ if (isMain(import.meta.url)) {
     const http = createHttp();
     const acc = new EpAccumulator();
     const assets = await listAssets(http, DATASETS.pbp.tag);
+    let scores: ScoreValues | null = null;
     for (let season = first!; season <= to!; season++) {
       const started = Date.now();
       const before = acc.plays;
       const { rows } = await loadDataset(http, DATASETS.pbp, season, EP_COLUMNS, { assets });
       acc.add(rows);
+      if (season === to) scores = measureScores(rows, season);
       console.log(`  ${season}: ${acc.plays - before} of ${rows.length} rows used (${Date.now() - started} ms)`);
     }
-    const table = buildEpTable(acc, [first!, to!], new Date().toISOString());
+    const table = buildEpTable(acc, [first!, to!], new Date().toISOString(), scores ?? undefined);
     const problems = sanityProblems(table);
     if (problems.length) throw new Error(`EP table fails its sanity checks:\n- ${problems.join("\n- ")}`);
     const at = (down: number, distance: number, yards: number) => expectedPoints(table, { down, distance, yardsToEndzone: yards, secondsLeftInHalf: 1800 }).toFixed(2);
-    console.log(`EP table ${first}-${to} from ${table.plays} plays. 1st & 10 at own 25: ${at(1, 10, 75)}, midfield: ${at(1, 10, 50)}, opp 20: ${at(1, 10, 20)}; 1st & goal at 1: ${at(1, 1, 1)}`);
+    console.log(`EP table ${first}-${to} from ${table.plays} plays. 1st & 10 at own 25: ${at(1, 10, 75)}, midfield: ${at(1, 10, 50)}, opp 20: ${at(1, 10, 20)}; 1st & goal at 1: ${at(1, 1, 1)}. Scores (${to}): touchdown ${table.scores!.touchdown.join(" / ")}, field goal ${table.scores!.fieldGoal.join(" / ")} (early / late in a half), safety ${table.scores!.safety}`);
     if (args["dry-run"]) console.log("Dry run: table not written.");
     else {
       writeFileAtomic(out, `${JSON.stringify(table)}\n`);

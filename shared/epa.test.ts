@@ -41,17 +41,28 @@ describe("EPA special cases", () => {
     expect(r.epa).toBeCloseTo(EP(2, 4, 69) - EP(1, 10, 75));
     expect(one(play("Sack", spot("AWAY", 2, 8, 40), spot("AWAY", 3, 16, 48)))).toMatchObject({ kind: "pass", success: false });
   });
-  it("touchdown is 7 whatever the try did; a defensive touchdown is -7", () => {
+  it("a table without score values (built before 2026-12-07) scores plain points: touchdown 7 whatever the try did, defensive touchdown -7", () => {
     for (const points of [6, 7, 8]) expect(one(play("Passing Touchdown", spot("HOME", 2, 5, 20), spot("HOME", null, null, null), [points, 0])).epa).toBeCloseTo(7 - EP(2, 5, 20));
     expect(one(play("Rushing Touchdown", spot("AWAY", 1, 1, 1), spot("AWAY", null, null, null), [3, 13]), [play("Rush", spot("AWAY", 1, 10, 11), spot("AWAY", 1, 1, 1), [3, 6])]).epa).toBeCloseTo(7 - EP(1, 1, 1));
     const pickSix = one(play("Interception Return Touchdown", spot("HOME", 1, 10, 60), spot("AWAY", null, null, null), [0, 7]));
     expect(pickSix).toMatchObject({ kind: "pass", success: false });
     expect(pickSix.epa).toBeCloseTo(-7 - EP(1, 10, 60));
   });
-  it("field goal is 3, a miss hands over the ball, a safety is -2", () => {
+  it("without score values a field goal is 3 and a safety -2; a miss hands over the ball", () => {
     expect(one(play("Field Goal Good", spot("HOME", 4, 7, 34), spot("HOME", -1, 10, 0), [3, 0]))).toMatchObject({ kind: "kick", counts: false, success: null, epa: 3 - EP(4, 7, 34) });
     expect(one(play("Field Goal Missed", spot("HOME", 4, 7, 34), spot("AWAY", 1, 10, 58))).epa).toBeCloseTo(-EP(1, 10, 58) - EP(4, 7, 34));
     expect(one(play("Sack", spot("HOME", 2, 10, 98), spot("HOME", null, null, null), [0, 2]), [], []).epa).toBeCloseTo(-2 - EP(2, 10, 98));
+  });
+  it("scores are worth the table's values, by the late-half flag, with the sign of who scored", () => {
+    const S = epTableSchema.parse({ ...T, scores: { season: 2025, touchdown: [5.8, 6.2], fieldGoal: [1.9, 2.8], safety: -3.5, plays: { touchdowns: 1400, fieldGoals: 900, safeties: 12 } } });
+    const est = (p: EpaPlay, before: EpaPlay[] = []) => estimateEpa([...before, p], "HOME", S)[before.length]!.epa!;
+    const late = { period: 2, clock: "1:30" };
+    expect(est(play("Passing Touchdown", spot("HOME", 2, 5, 20), spot("HOME", null, null, null), [7, 0]))).toBeCloseTo(5.8 - EP(2, 5, 20));
+    expect(est(play("Passing Touchdown", spot("HOME", 2, 5, 20), spot("HOME", null, null, null), [8, 0], late))).toBeCloseTo(6.2 - EP(2, 5, 20, 90));
+    expect(est(play("Interception Return Touchdown", spot("HOME", 1, 10, 60), spot("AWAY", null, null, null), [0, 6]))).toBeCloseTo(-5.8 - EP(1, 10, 60));
+    expect(est(play("Field Goal Good", spot("AWAY", 4, 7, 34), spot("AWAY", null, null, null), [0, 3]))).toBeCloseTo(1.9 - EP(4, 7, 34));
+    expect(est(play("Field Goal Good", spot("AWAY", 4, 7, 34), spot("AWAY", null, null, null), [0, 3], late))).toBeCloseTo(2.8 - EP(4, 7, 34, 90));
+    expect(est(play("Sack", spot("HOME", 2, 10, 98), spot("HOME", null, null, null), [0, 2]))).toBeCloseTo(-3.5 - EP(2, 10, 98));
   });
   it("change of possession is minus the other team's EP", () => {
     expect(one(play("Punt", spot("HOME", 4, 7, 62), spot("AWAY", 1, 10, 74))).epa).toBeCloseTo(-EP(1, 10, 74) - EP(4, 7, 62));

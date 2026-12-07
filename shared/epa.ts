@@ -1,4 +1,4 @@
-import { expectedPoints, TOUCHDOWN_VALUE, type EpTable } from "./ep.ts";
+import { expectedPoints, LATE_HALF_SECONDS, scoreValues, type EpTable } from "./ep.ts";
 
 // Live EPA estimator (plan 9.4): expected points added per play, from the play states
 // ESPN sends, using the EP table. An estimate, to be labeled "estimated" and replaced by
@@ -7,8 +7,11 @@ import { expectedPoints, TOUCHDOWN_VALUE, type EpTable } from "./ep.ts";
 //
 // EPA = EP after - EP before, both from the point of view of the team on offense at the
 // snap. The special cases:
-// - Touchdown: +7 (or -7 when the defense scores), whatever happened on the try.
-// - Field goal: +3. Safety: -2. No allowance for the kickoff that follows, as nflfastR.
+// - A score: its value from the table (`scoreValues`), as nflverse values it: the points
+//   minus what the other team is expected to score from the kickoff that follows. A
+//   touchdown is about +6 whatever happened on the try (minus that when the defense
+//   scores), a field goal about +2, a safety about -3.5; all a little higher in the last
+//   two minutes of a half, when the other team has less time to answer.
 // - Change of possession (punt, interception, fumble lost, downs, missed field goal):
 //   minus the other team's EP where they take over.
 // - Last play of a half without a score: EP after is 0.
@@ -104,8 +107,11 @@ export function estimateEpa(plays: readonly EpaPlay[], home: string, table: EpTa
     if (homePoints > 0 || awayPoints > 0) {
       const points = Math.max(homePoints, awayPoints);
       const byOffense = (homePoints > 0) === (offense === home);
-      // 6, 7 or 8 is a touchdown with its try; 3 a field goal; 2 a safety.
-      after = (byOffense ? 1 : -1) * (points >= 6 ? TOUCHDOWN_VALUE : points);
+      const values = scoreValues(table);
+      const late = seconds <= LATE_HALF_SECONDS ? 1 : 0;
+      // 6, 7 or 8 is a touchdown with its try; 3 a field goal; 2 a safety. Worth to the team that scored:
+      const worth = points >= 6 ? values.touchdown[late]! : points === 3 ? values.fieldGoal[late]! : points === 2 ? -values.safety : points;
+      after = byOffense ? worth : -worth;
     } else {
       // Did the half end on this play? Look past timeouts for the next real play.
       let next = i + 1;
