@@ -56,6 +56,20 @@ describe("capture", () => {
     expect(onDisk().sources.polymarket!.error).toMatchObject({ kind: "schema-drift", detail: "value", payloadHead: '{"value":42}' });
   });
 
+  test("a book's gap is settled against the other sources once every source is in", async () => {
+    const { run, onDisk } = setup();
+    const bookTeams = fullTeams(0.05);
+    delete bookTeams.superBowl!.MIA;
+    const fpiTeams = fullTeams();
+    fpiTeams.superBowl!.MIA = 0;
+    fpiTeams.superBowl!.KC = 2 / 32;
+    await run([fakeAdapter({ id: "draftkings", result: () => parsed({ teams: bookTeams }) }), fakeAdapter({ id: "espn-fpi", kind: "forecast", result: () => parsed({ teams: fpiTeams }) })]);
+    const dk = onDisk().sources.draftkings!;
+    expect([dk.status, dk.error]).toEqual(["ok", null]);
+    expect(dk.raw["superBowlSettled.MIA"]).toBe(0);
+    expect(dk.coverage.superBowl).toBe(31);
+  });
+
   test("a second run retries only what is not ok, and never touches an ok block", async () => {
     const { run, onDisk } = setup();
     await run([good, failing(new SourceError("timeout", "slow"))]);

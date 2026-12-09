@@ -103,10 +103,12 @@ export const bovada = defineAdapter({
   tier: "bonus",
   // Also captured when present, but not complete enough to expect: make playoffs (teams
   // that clinched or were eliminated drop off), win totals (only teams whose lines straddle
-  // the median), #1 seed (11 to 13 teams per conference).
+  // the median), #1 seed (11 to 13 teams per conference). Award markets too: Bovada pulls
+  // them for a day or more at a time (2026-11-24/25 oroy, 11-27 coy, 11-30 dpoy droy coy,
+  // 12-01 mvp oroy coy, 12-08 coy), so expecting them raised alarms about the book, not us.
   expects: {
     teams: ["superBowl", "conference", "division"],
-    awards: ["mvp", "opoy", "dpoy", "oroy", "droy", "coy", "cpoy"],
+    awards: [],
   },
   payload,
 

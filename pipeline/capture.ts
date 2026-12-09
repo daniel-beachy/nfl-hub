@@ -8,6 +8,7 @@ import { isMain, parseArgs, readJsonIfExists, removeStaleTemps, REPO_ROOT, write
 import { createHttp, deadlineSignal, withSignal, type Http } from "./lib/http.ts";
 import { ADAPTERS, getAdapter } from "./sources/index.ts";
 import { runAdapter } from "./sources/run.ts";
+import { settleSnapshot } from "./sources/settle.ts";
 import type { SourceAdapter } from "./sources/types.ts";
 
 // Runs the adapters and writes today's snapshot (docs/PLAN.md 5.4, docs/DATA-CONTRACT.md 2).
@@ -128,8 +129,12 @@ export async function capture(options: CaptureOptions): Promise<CaptureResult> {
     }),
   ]);
 
+  // With every source in, a gap in one book's coverage is checked against the others: teams
+  // they all have as eliminated or clinched are settled, not missing (sources/settle.ts).
+  if (todo.length > 0) Object.assign(sources, settleSnapshot(sources));
+
   const written = !options.dryRun && todo.length > 0;
-  if (written) write(); // once more, with the context if it arrived last
+  if (written) write(); // once more, with the context if it arrived last and settled coverage
   return { snapshot: build(), path, ran: todo.map((a) => a.id), written };
 }
 

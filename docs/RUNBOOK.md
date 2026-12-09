@@ -120,7 +120,12 @@ A team name or code that `shared/teams.ts` cannot map, or (DraftKings) an athlet
 
 ### team-coverage
 
-A metric has fewer than 32 teams. **From mid-November this is often real:** teams clinch or are eliminated, or come close enough, and some books pull those markets. Polymarket and Kalshi keep settled markets (as 1 or 0); DraftKings and Bovada drop them. For `playoffs` this is handled: a missing team the same source has at 0.9 or more to win its division, or at 0.002 or less to win the Super Bowl, counts as settled and raises nothing (`raw.playoffsSettled.{TEAM}`, DATA-CONTRACT 2.2 step 5a; DraftKings pulled BUF at 98% on 2026-11-16). A `team-coverage` on `playoffs` therefore means a missing team that is not settled by those rules: look at its values in the block before changing anything. If a source keeps a metric below 32 for good, take it out of `expects` (it is still captured and counted in `coverage`) and note it in `docs/SOURCES.md`.
+A metric has fewer than 32 teams. **From mid-November this is often real:** teams clinch or are eliminated, or come close enough, and some books pull those markets. Polymarket and Kalshi keep settled markets (as 1 or 0); DraftKings and Bovada drop them, eliminated teams from every market and clinched teams from division and playoffs (December 2026). Two rules handle this, so a pulled team raises nothing (DATA-CONTRACT 2.2):
+
+- **Step 10, across sources:** a missing team that ESPN FPI, Kalshi and Polymarket all have at 0.02 or below, or all at 0.98 or above, in the same snapshot is settled. This is the main rule.
+- **Step 5a, the book's own values, for playoffs only:** at 0.9 or more to win its division, or 0.002 or less to win the Super Bowl. It covers the day the reference sources are down.
+
+Settled teams are recorded as `raw["{metric}Settled.{TEAM}"]`. A `team-coverage` issue that is still raised names the teams that are missing and **not** settled. Look at what the reference sources say about those teams before changing anything: a team near 0 or 1 that just misses the thresholds is the book being early; a team in the middle is a parse problem or a renamed market. If a source keeps a metric below 32 for good, take it out of `expects` (it is still captured and counted in `coverage`) and note it in `docs/SOURCES.md`.
 
 ### out-of-range
 
