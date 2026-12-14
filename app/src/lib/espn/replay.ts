@@ -62,6 +62,20 @@ function scoreboardAt(full: EspnSummary, at: number) {
   const comp = now.header.competitions[0]!;
   const lastPlay = (now.drives?.current ?? now.drives?.previous.at(-1))?.plays.at(-1);
   const gameState = comp.status.type.state;
+  // The situation line as ESPN's scoreboard has it during a game (checked 2026-11-16,
+  // docs/SOURCES.md): where the next play starts, and the win probability after the last one.
+  const end = lastPlay?.end;
+  const wp = lastPlay && now.winprobability.find((p) => p.playId === lastPlay.id);
+  const situation =
+    gameState === "in" && end
+      ? {
+          ...(end.team ? { possession: end.team.id } : {}),
+          ...(end.shortDownDistanceText ? { shortDownDistanceText: end.shortDownDistanceText } : {}),
+          ...(end.possessionText ? { possessionText: end.possessionText } : {}),
+          isRedZone: end.yardsToEndzone !== undefined && end.yardsToEndzone > 0 && end.yardsToEndzone <= 20,
+          lastPlay: { text: lastPlay.text, ...(wp ? { probability: { homeWinPercentage: wp.homeWinPercentage } } : {}) },
+        }
+      : undefined;
   return {
     season: full.header.season,
     week: full.header.week === undefined ? undefined : { number: full.header.week },
@@ -73,6 +87,7 @@ function scoreboardAt(full: EspnSummary, at: number) {
           {
             competitors: comp.competitors,
             status: { displayClock: lastPlay?.clock.displayValue, period: lastPlay?.period.number, type: { state: gameState, shortDetail: gameState === "post" ? "Final" : undefined } },
+            ...(situation ? { situation } : {}),
           },
         ],
       },

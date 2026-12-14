@@ -29,7 +29,7 @@ const shown = (page: Page) =>
   page.evaluate(() => {
     const score = document.querySelector<HTMLElement>('[data-testid="score"]')!;
     return {
-      score: score.querySelector("strong")!.textContent,
+      score: document.querySelector('[data-testid="scoreline"]')!.textContent,
       state: score.dataset.state,
       last: score.dataset.lastPlay,
       first: document.querySelector<HTMLElement>("[data-play]")?.dataset.play ?? "",
@@ -60,13 +60,15 @@ test("a replayed game advances play by play with the score its plays imply", asy
 test("a replay reaches the final score, and the slate lists the game", async ({ page }) => {
   await open(page, "?replay=401873063&speed=100000");
   const tile = page.locator('[data-game="401873063"]');
-  await expect(tile).toContainText("49ers at Cowboys");
+  await expect(tile).toContainText("49ers");
+  await expect(tile).toContainText("Cowboys");
   await expect(tile).toContainText("Final");
-  await expect(tile).toContainText("46–40");
+  await expect(tile.locator('[data-winner="true"]')).toContainText("46");
+  await expect(tile.locator('[data-loser="true"]')).toContainText("40");
   await tile.click();
   await expect(page).toHaveURL(/#\/live\/game\/401873063\?replay=401873063&speed=100000$/);
   await expect(page.locator('[data-testid="score"]')).toHaveAttribute("data-state", "final");
-  await expect(page.locator('[data-testid="score"] strong')).toHaveText("46–40");
+  await expect(page.getByTestId("scoreline")).toHaveText("46–40");
   await expect(page.locator("[data-play]").first()).toContainText("END GAME");
   await page.getByRole("link", { name: "All games" }).click();
   await expect(tile).toBeVisible();
@@ -93,7 +95,8 @@ test("with a delay, the page is exactly the game as it stood that long ago", asy
   }
 
   // Sync to my TV: tap a play, and the delay becomes the one that makes it the newest shown.
-  await page.getByRole("button", { name: "Sync to my TV" }).click();
+  await page.getByRole("button", { name: "Adjust" }).click();
+  await expect(page.getByRole("heading", { name: "Sync to my TV" })).toBeVisible();
   const target = page.locator("[data-sync-play]").nth(2);
   const id = await target.getAttribute("data-sync-play");
   await target.click();
@@ -102,6 +105,7 @@ test("with a delay, the page is exactly the game as it stood that long ago", asy
   const chosen = Number(await page.getByTestId("delay").getAttribute("data-delay"));
   const after = await shown(page);
   expect(plays.findIndex((p) => p.id === after.last)).toBeGreaterThanOrEqual(plays.findIndex((p) => p.id === id) - 1);
+  await page.getByRole("button", { name: "Adjust" }).click();
   await page.getByRole("button", { name: "5 seconds more delay" }).click();
   await expect(page.getByTestId("delay")).toHaveAttribute("data-delay", String(chosen + 5));
   // The choice is remembered; "Live" turns the delay off without forgetting it.

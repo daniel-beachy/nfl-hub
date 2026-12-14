@@ -137,6 +137,18 @@ describe("spoiler delay", () => {
     expect(slateAt([], 0)).toBeNull();
   });
 
+  it("after a timeout or the end of a quarter, the situation is the last real play's", () => {
+    const game = normalizeSummary(full, LAST + 3600_000)!;
+    const admin = game.plays.filter((p) => /timeout|end period|two-minute/i.test(p.type));
+    expect(admin.length).toBeGreaterThan(10);
+    for (const p of admin) {
+      const v = viewAt(game, p.at, []);
+      if (v.plays.at(-1)!.id !== p.id) continue;
+      const real = v.plays.findLast((q) => !/timeout|end period|two-minute/i.test(q.type))!;
+      expect(v.situation).toEqual(real.end);
+    }
+  });
+
   it("keeps history short, keeps one old copy, and does not restamp unchanged content", () => {
     let h: Stamped<number>[] = [];
     for (let t = 0; t <= 3600_000; t += 10_000) h = remember(h, t, Math.floor(t / 30_000));

@@ -11,6 +11,8 @@ import type { LiveBox, LiveDrive, LiveGame, LivePlay, LiveSlate, SlateGame, Spot
 // copy fetched at or before the cutoff.
 
 export const MAX_DELAY_SECONDS = 600;
+/** Plays that are not snaps and whose start and end states mean nothing. */
+const ADMIN_PLAY = /timeout|end period|end of (half|game|quarter)|two-minute|coin toss/i;
 /** No NFL game is still being played this long after kickoff. */
 const SURELY_OVER_MS = 6 * 3600_000;
 
@@ -119,7 +121,8 @@ export function viewAt(game: LiveGame, cutoff: number, boxHistory: Stamped<LiveB
     score: { home: last.homeScore, away: last.awayScore },
     period: last.period,
     clock: last.clock,
-    situation: final ? null : last.end,
+    // Timeouts and period markers carry junk states (down -1, 0 yards to go): the situation is the last real play's.
+    situation: final ? null : (plays.findLast((p) => !ADMIN_PLAY.test(p.type))?.end ?? null),
     plays,
     drives,
     box,

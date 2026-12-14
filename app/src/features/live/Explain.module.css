@@ -1,0 +1,59 @@
+.term {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline dotted var(--text-faint);
+  text-underline-offset: 0.2em;
+  cursor: help;
+}
+.term:hover {
+  text-decoration-color: var(--text);
+}
+.popover {
+  width: min(26rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 4rem);
+  overflow-y: auto;
+  margin: auto;
+  padding: var(--space-4);
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.popover::backdrop {
+  background: var(--scrim);
+}
+.popover h4 {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+}
+.popover p {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+}
+.popover [data-example] {
+  color: var(--text);
+}
+.close {
+  display: block;
+  min-height: var(--tap);
+  margin: var(--space-3) 0 0 auto;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: var(--text-sm);
+}

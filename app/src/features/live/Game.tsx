@@ -1,0 +1,181 @@
+import { useEffect, useMemo } from "react";
+import { Link, useLocation, useParams } from "react-router";
+import { getTeam, type TeamId } from "../../../../shared/teams.ts";
+import type { GameView } from "../../lib/espn/timeshift.ts";
+import { Badge, Card, Notice, PageHeader } from "../../ui/primitives.tsx";
+import { useTeamColors } from "../../ui/theme.ts";
+import { analyze, type Analysis } from "./analysis.ts";
+import { DelayControls, DelayPanel, useDelayPanel } from "./DelayBar.tsx";
+import { Explain, ExplainProvider } from "./Explain.tsx";
+import { BoxScore, Drives, PlayFeed, TeamCompare } from "./GameTables.tsx";
+import css from "./Live.module.css";
+import { Retrying, kickoffText, seasonOf, useDocumentTitle } from "./parts.tsx";
+import { WpBar } from "./Slate.tsx";
+import { hubHomeWin } from "./slate.ts";
+import { useDelayed, useFeedState, useLiveFeed } from "./useLive.tsx";
+import { useEpTable, useHubModel } from "./useLiveData.ts";
+import { WpChart } from "./WpChart.tsx";
+
+// M2-6: one game, play by play (plan 9.1). Every element is drawn from the delayed view
+// `useDelayed().game` and what `analyze` derives from it, never from the feed's newest
+// data, so nothing on the page or in the tab title can be ahead of the viewer (plan 9.3).
+
+function statusText(v: GameView): string {
+  if (v.status === "pre") return `Kickoff ${kickoffText(v.kickoff)}`;
+  if (v.status === "final") return v.period && v.period > 4 ? "Final (OT)" : "Final";
+  if (!v.period) return "Under way";
+  return `${v.period > 4 ? (v.period > 5 ? `${v.period - 4}OT` : "OT") : `Q${v.period}`} ${v.clock ?? ""}`.trim();
+}
+
+export function Game() {
+  const { id } = useParams();
+  const feed = useLiveFeed();
+  const { gameHealth } = useFeedState();
+  const { game: view, cutoff } = useDelayed();
+  const { search } = useLocation();
+  const panel = useDelayPanel();
+  const table = useEpTable();
+  const model = useHubModel(view ? seasonOf(view.kickoff) : null);
+  useEffect(() => {
+    feed.openGame(id ?? null);
+    return () => feed.openGame(null);
+  }, [feed, id]);
+
+  // Analysis is redone only when a new play becomes visible or the table arrives.
+  const lastId = view?.plays.at(-1)?.id;
+  const playCount = view?.plays.length ?? 0;
+  const analysis = useMemo(() => (view && table !== undefined ? analyze(view, table) : null), [view?.id, lastId, playCount, table, view?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const title = view ? `${view.away} ${view.score ? `${view.score.away}–${view.score.home}` : "at"} ${view.home}${view.status === "pre" ? "" : ` · ${statusText(view)}`}` : "Game";
+  useDocumentTitle(title);
+  const hub = view ? hubHomeWin(model ?? null, view) : null;
+
+  return (
+    <ExplainProvider view={view} analysis={analysis}>
+      <PageHeader title={view ? `${getTeam(view.away).nickname} at ${getTeam(view.home).nickname}` : "Game"}>
+        <DelayControls open={panel.open} onToggle={panel.toggle} />
+      </PageHeader>
+      <div className={css.stack}>
+        <Link className={css.back} to={{ pathname: "..", search }}>
+          ← All games
+        </Link>
+        {panel.open && <DelayPanel onDone={panel.close} />}
+        <Retrying health={gameHealth} />
+        {!view && gameHealth.status === "loading" && <Notice title="Loading game" />}
+        {!view && gameHealth.status === "retrying" && <Notice title="This game could not be loaded" tone="warn">{gameHealth.error}</Notice>}
+        {view && <Header view={view} cutoff={cutoff} hub={hub} analysis={analysis} />}
+        {view && view.status === "pre" && <Notice title="Not started yet">Plays, win probability and stats appear here from kickoff.</Notice>}
+        {view && analysis && view.plays.length > 0 && (
+          <>
+            <WpChart view={view} analysis={analysis} />
+            <div className={css.columns}>
+              <PlayFeed view={view} analysis={analysis} />
+              <div className={css.stack}>
+                <TeamCompare view={view} analysis={analysis} epaMissing={table === null} />
+                <Drives view={view} analysis={analysis} />
+              </div>
+            </div>
+            <BoxScore view={view} analysis={analysis} />
+          </>
+        )}
+      </div>
+    </ExplainProvider>
+  );
+}
+
+function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: number; hub: number | null; analysis: Analysis | null }) {
+  const { colorOf } = useTeamColors();
+  const last = view.plays.at(-1);
+  // The last snap, kick or score; not a timeout or period marker.
+  const lastReal = view.plays.findLast((p) => !/timeout|end period|end of (half|game|quarter)|two-minute/i.test(p.type)) ?? last;
+  const s = view.situation;
+  const winner = view.status === "final" && view.score ? (view.score.home > view.score.away ? view.home : view.score.away > view.score.home ? view.away : null) : null;
+  const team = (t: TeamId, score: number | undefined, side: "away" | "home") => (
+    <div className={css.side} data-side={side} data-winner={winner === t} data-loser={winner !== null && winner !== t}>
+      <span className={css.sideBar} style={{ background: colorOf(t) }} aria-hidden="true" />
+      <span className={css.sideName}>
+        <strong>{t}</strong>
+        <span className={css.nick}>{getTeam(t).nickname}</span>
+      </span>
+      <span className={css.sideScore}>
+        {s?.team === t && <span className={css.ball} aria-label="has the ball" title="Has the ball" />}
+        {score ?? "–"}
+      </span>
+    </div>
+  );
+  const homeWp = last?.homeWp ?? null;
+  return (
+    <Card flush>
+      <div className={css.header} data-testid="score" data-state={view.status} data-last-play={last?.id ?? ""} data-cutoff={Number.isFinite(cutoff) ? Math.floor(cutoff) : ""}>
+        {team(view.away, view.score?.away, "away")}
+        <div className={css.headerMid}>
+          <strong className={css.headerScore} data-testid="scoreline">{view.score ? `${view.score.away}–${view.score.home}` : "–"}</strong>
+          <Badge tone={view.status === "in" ? "ok" : "neutral"}>{statusText(view)}</Badge>
+        </div>
+        {team(view.home, view.score?.home, "home")}
+      </div>
+      {s && view.status === "in" && <FieldStrip view={view} />}
+      <div className={css.headerFoot}>
+        {view.status !== "pre" && homeWp !== null ? (
+          <WpBar home={view.home} away={view.away} homeWp={homeWp} label="Win probability (ESPN)" />
+        ) : hub !== null ? (
+          <WpBar home={view.home} away={view.away} homeWp={hub} label="Hub model, pregame" />
+        ) : null}
+        {lastReal && view.status === "in" && (
+          <p className={css.lastPlay}>
+            <span className={css.meta}>Last play · </span>
+            {lastReal.text || lastReal.type}
+          </p>
+        )}
+        <div className={css.headerBadges}>
+          {view.box.state === "syncing" && <Badge tone="warn">box score syncing, {view.box.seconds} s</Badge>}
+          {analysis?.hasEpa && view.status !== "pre" && (
+            <Badge>
+              <Explain stat="estimated">EPA estimated</Explain>
+            </Badge>
+          )}
+          {hub !== null && view.status !== "pre" && (
+            <span className={css.meta}>
+              Hub pregame: {hub >= 0.5 ? view.home : view.away} {Math.round(Math.max(hub, 1 - hub) * 100)}%
+            </span>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/** Where the ball is: the offense's own goal on the left, the line to gain marked. */
+function FieldStrip({ view }: { view: GameView }) {
+  const { colorOf } = useTeamColors();
+  const s = view.situation!;
+  if (!s.team || s.yardsToEndzone === null || s.yardsToEndzone <= 0 || s.yardsToEndzone >= 100) return null;
+  const offense = s.team;
+  const defense = offense === view.home ? view.away : view.home;
+  const ball = 100 - s.yardsToEndzone;
+  const goal = s.distance && s.distance > 0 && s.distance < s.yardsToEndzone ? ball + s.distance : null;
+  // 0 to 120 across the strip: 10 yards of end zone each side.
+  const x = (yd: number) => `${((yd + 10) / 120) * 100}%`;
+  return (
+    <div className={css.field} role="img" aria-label={`${offense} ball, ${s.text ?? ""} at ${s.possessionText ?? ""}`} data-testid="field">
+      <svg width="100%" height="34" preserveAspectRatio="none">
+        <rect x="0" y="0" width={x(0)} height="34" fill={colorOf(offense)} opacity="0.55" />
+        <rect x={x(100)} y="0" width={x(0)} height="34" fill={colorOf(defense)} opacity="0.55" />
+        {[10, 20, 30, 40, 50, 60, 70, 80, 90].map((yd) => (
+          <line key={yd} x1={x(yd)} x2={x(yd)} y1="0" y2="34" className={css.yardLine} />
+        ))}
+        {goal !== null && <line x1={x(goal)} x2={x(goal)} y1="0" y2="34" className={css.toGain} />}
+        <line x1={x(ball)} x2={x(ball)} y1="0" y2="34" className={css.scrimmage} />
+        <circle cx={x(ball)} cy="17" r="5" className={css.football} />
+      </svg>
+      <div className={css.fieldLabels}>
+        <span>{offense} goal</span>
+        <span>
+          {s.text}
+          {s.possessionText ? ` at ${s.possessionText}` : ""}
+        </span>
+        <span>{defense} goal</span>
+      </div>
+    </div>
+  );
+}

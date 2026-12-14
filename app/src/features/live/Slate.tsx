@@ -1,0 +1,140 @@
+import { Link, useLocation } from "react-router";
+import { getTeam, type TeamId } from "../../../../shared/teams.ts";
+import type { SlateGameView } from "../../lib/espn/timeshift.ts";
+import { usePrefs } from "../../lib/prefs.ts";
+import { Badge, Notice, PageHeader } from "../../ui/primitives.tsx";
+import { useTeamColors } from "../../ui/theme.ts";
+import { DelayControls, DelayPanel, useDelayPanel } from "./DelayBar.tsx";
+import css from "./Live.module.css";
+import { Retrying, kickoffText, seasonOf, useDocumentTitle } from "./parts.tsx";
+import { groupSlate, hubHomeWin } from "./slate.ts";
+import { useDelayed, useFeedState } from "./useLive.tsx";
+import { useHubModel } from "./useLiveData.ts";
+
+// M2-5: every game this week, grouped live, upcoming, final, the favorite team's game
+// pinned first (plan 9.1). Drawn only from the delayed slate view (plan 9.3).
+
+export function Slate() {
+  const { slateHealth } = useFeedState();
+  const { slate, cutoff } = useDelayed();
+  const { favoriteTeam } = usePrefs();
+  const panel = useDelayPanel();
+  const season = slate?.season ?? (slate?.games[0] ? seasonOf(slate.games[0].kickoff) : null);
+  const model = useHubModel(season);
+  useDocumentTitle("Live");
+  const groups = slate ? groupSlate(slate, favoriteTeam) : null;
+  const section = (title: string, games: SlateGameView[], id: string) =>
+    games.length > 0 && (
+      <section className={css.section} data-group={id}>
+        <h2 className={css.sectionTitle}>{title}</h2>
+        <div className={css.tiles}>
+          {games.map((g) => (
+            <Tile key={g.id} game={g} hub={hubHomeWin(model ?? null, g)} />
+          ))}
+        </div>
+      </section>
+    );
+
+  return (
+    <>
+      <PageHeader title={slate?.week ? `Live · Week ${slate.week}` : "Live"} note="Tap a game to follow it play by play. Everything here waits for the delay you set, so nothing gets ahead of your TV.">
+        <DelayControls open={panel.open} onToggle={panel.toggle} />
+      </PageHeader>
+      <div className={css.stack} data-testid="slate" data-cutoff={Number.isFinite(cutoff) ? Math.floor(cutoff) : ""}>
+        {panel.open && <DelayPanel onDone={panel.close} />}
+        <Retrying health={slateHealth} />
+        {!slate && slateHealth.status === "loading" && <Notice title="Loading games" />}
+        {!slate && slateHealth.status === "retrying" && !slateHealth.lastOkAt && <Notice title="ESPN not responding" tone="warn">{slateHealth.error}</Notice>}
+        {slate && slate.games.length === 0 && <Notice title="No games this week">ESPN lists no games right now. Check back closer to kickoff.</Notice>}
+        {slate?.syncingSeconds != null && (
+          <Notice title={`Syncing, ${slate.syncingSeconds} s`}>Games in progress appear once the page has scores from as far back as your delay.</Notice>
+        )}
+        {groups && (
+          <>
+            {groups.pinned && section("Your team", [groups.pinned], "pinned")}
+            {section("Live", groups.live, "live")}
+            {section("Upcoming", groups.upcoming, "upcoming")}
+            {section("Final", groups.final, "final")}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function statusText(g: SlateGameView): string {
+  if (g.syncing) return "Syncing";
+  if (g.state === "pre") return kickoffText(g.kickoff);
+  if (g.state === "post") return g.detail && /final/i.test(g.detail) ? g.detail : "Final";
+  if (g.detail && /half/i.test(g.detail)) return g.detail;
+  return g.period ? `${g.period > 4 ? "OT" : `Q${g.period}`} ${g.clock ?? ""}`.trim() : "Under way";
+}
+
+function Tile({ game: g, hub }: { game: SlateGameView; hub: number | null }) {
+  const { search } = useLocation();
+  const { colorOf } = useTeamColors();
+  const s = g.situation;
+  const live = g.state === "in" && !g.syncing;
+  const winner = g.state === "post" && g.score ? (g.score.home > g.score.away ? g.home : g.score.away > g.score.home ? g.away : null) : null;
+  const line = (team: TeamId, score: number | undefined) => (
+    <div className={css.tileTeam} data-winner={winner === team} data-loser={winner !== null && winner !== team}>
+      <span className={css.chip} style={{ background: colorOf(team) }} aria-hidden="true" />
+      <span className={css.tileName}>
+        <strong>{team}</strong> <span className={css.nick}>{getTeam(team).nickname}</span>
+      </span>
+      {live && s?.possession === team && <span className={css.ball} aria-label="has the ball" title="Has the ball" />}
+      <span className={css.tileScore}>{g.syncing ? "–" : score ?? ""}</span>
+    </div>
+  );
+  return (
+    <Link className={css.tile} to={{ pathname: `game/${g.id}`, search }} data-game={g.id} data-state={g.syncing ? "syncing" : g.state}>
+      <div className={css.tileHead}>
+        <Badge tone={live ? "ok" : g.syncing ? "warn" : "neutral"}>{statusText(g)}</Badge>
+        {live && s?.redZone && <Badge tone="bad">Red zone</Badge>}
+      </div>
+      {line(g.away, g.score?.away)}
+      {line(g.home, g.score?.home)}
+      {live && s && (s.text || s.spot) && (
+        <div className={css.tileSituation}>
+          {s.possession && <span>{s.possession} ball · </span>}
+          {s.text}
+          {s.text && s.spot ? " at " : ""}
+          {s.spot}
+        </div>
+      )}
+      {live && s?.homeWp != null ? (
+        <WpBar home={g.home} away={g.away} homeWp={s.homeWp} label="Win probability (ESPN)" />
+      ) : hub !== null ? (
+        <WpBar home={g.home} away={g.away} homeWp={hub} label="Hub model, pregame" />
+      ) : null}
+      {live && s?.homeWp != null && hub !== null && (
+        <div className={css.meta}>
+          Hub pregame: {hub >= 0.5 ? g.home : g.away} {Math.round(Math.max(hub, 1 - hub) * 100)}%
+        </div>
+      )}
+    </Link>
+  );
+}
+
+export function WpBar({ home, away, homeWp, label }: { home: TeamId; away: TeamId; homeWp: number; label: string }) {
+  const { colorOf } = useTeamColors();
+  const a = Math.round((1 - homeWp) * 100);
+  const h = 100 - a;
+  return (
+    <div className={css.wpBar} data-wp={homeWp.toFixed(3)}>
+      <div className={css.wpLabels}>
+        <span>
+          {away} {a}%
+        </span>
+        <span className={css.meta}>{label}</span>
+        <span>
+          {home} {h}%
+        </span>
+      </div>
+      <div className={css.wpTrack} role="img" aria-label={`${label}: ${away} ${a}%, ${home} ${h}%`}>
+        <span style={{ width: `${a}%`, background: colorOf(away) }} />
+        <span style={{ width: `${h}%`, background: colorOf(home) }} />
+      </div>
+    </div>
+  );
+}
