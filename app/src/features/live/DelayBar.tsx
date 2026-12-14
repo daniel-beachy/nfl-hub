@@ -22,7 +22,7 @@ export function DelayControls({ open, onToggle }: { open: boolean; onToggle: () 
       <Badge tone={delayed ? "warn" : "ok"}>{delayed ? `Delayed ${seconds} s` : "Live, no delay"}</Badge>
       <Segmented
         label="Delay"
-        value={delayed ? "delayed" : "live"}
+        value={delayed || (on && open) ? "delayed" : "live"}
         onChange={(v) => {
           setPrefs({ liveDelayOn: v === "delayed" });
           // With no delay set yet, "Delayed" means "let me set one".

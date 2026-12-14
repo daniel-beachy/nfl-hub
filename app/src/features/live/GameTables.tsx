@@ -4,7 +4,7 @@ import type { BoxPlayerGroup } from "../../lib/espn/game.ts";
 import type { GameView } from "../../lib/espn/timeshift.ts";
 import { Badge, Card, Notice, Segmented } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
-import { pct, playerEpa, signed, type Analysis, type PlayRow, type TeamSummary } from "./analysis.ts";
+import { pct, playerEpa, playText, signed, type Analysis, type PlayRow, type TeamSummary } from "./analysis.ts";
 import { Explain } from "./Explain.tsx";
 import type { StatId } from "./explainers.ts";
 import css from "./Live.module.css";
@@ -21,14 +21,13 @@ function TeamChip({ team }: { team: TeamId | null }) {
   const { colorOf } = useTeamColors();
   if (!team) return null;
   return (
-    <span className={css.teamChip} style={{ borderColor: colorOf(team), color: colorOf(team) }}>
+    <span className={css.teamChip} style={{ borderColor: colorOf(team) }}>
       {team}
     </span>
   );
 }
 
 export function PlayFeed({ view, analysis }: { view: GameView; analysis: Analysis }) {
-  const { colorOf } = useTeamColors();
   const [filter, setFilter] = useState<Filter>("all");
   const [all, setAll] = useState(false);
   const rows = useMemo(() => {
@@ -36,7 +35,9 @@ export function PlayFeed({ view, analysis }: { view: GameView; analysis: Analysi
     const chosen = filter === "all" ? list : filter === "scoring" ? list.filter((r) => r.play.scoring) : list.filter(isBig);
     return [...chosen].reverse();
   }, [analysis, filter]);
-  const shown = all ? rows : rows.slice(0, FEED_PAGE);
+  // Paging hides at least a handful of plays, or it is not worth a button.
+  const paged = rows.length > FEED_PAGE + 5;
+  const shown = all || !paged ? rows : rows.slice(0, FEED_PAGE);
   return (
     <Card
       title="Plays"
@@ -44,7 +45,7 @@ export function PlayFeed({ view, analysis }: { view: GameView; analysis: Analysi
       flush
     >
       <div className={css.feedLegend}>
-        <span>Newest first</span>
+        <span>{filter === "big" ? "Newest first · scores, turnovers, explosive plays and swings of 5% or more" : "Newest first"}</span>
         {analysis.hasEpa && (
           <span>
             <Explain stat="epa">EPA</Explain> (est.) · <Explain stat="wpa">win prob. change</Explain>
@@ -63,9 +64,9 @@ export function PlayFeed({ view, analysis }: { view: GameView; analysis: Analysi
                   {r.kind !== "none" && r.play.start.text ? ` · ${r.play.start.text}` : ""}
                   {r.kind !== "none" && r.play.start.possessionText ? ` at ${r.play.start.possessionText}` : ""}
                 </span>
-                <span className={r.play.scoring ? css.playScoring : undefined}>{r.play.text || r.play.type}</span>
+                <span className={r.play.scoring ? css.playScoring : undefined}>{playText(r.play)}</span>
                 {r.play.scoring && (
-                  <span className={css.meta}>
+                  <span className={css.scoreAfter}>
                     {view.away} {r.play.awayScore} – {r.play.homeScore} {view.home}
                   </span>
                 )}
@@ -77,7 +78,7 @@ export function PlayFeed({ view, analysis }: { view: GameView; analysis: Analysi
                   </span>
                 )}
                 {gainer && (
-                  <span className={css.wpa} style={{ color: colorOf(gainer) }} title="Win probability change">
+                  <span className={css.wpa} title="Win probability change">
                     {gainer} +{Math.abs(r.wpa! * 100).toFixed(Math.abs(r.wpa!) < 0.1 ? 1 : 0)}%
                   </span>
                 )}
@@ -86,7 +87,7 @@ export function PlayFeed({ view, analysis }: { view: GameView; analysis: Analysi
           );
         })}
       </ol>
-      {rows.length > FEED_PAGE && (
+      {paged && (
         <button type="button" className={css.more} onClick={() => setAll(!all)}>
           {all ? "Show fewer" : `Show all ${rows.length} plays`}
         </button>
@@ -142,8 +143,8 @@ interface CompareRow {
   stat?: StatId;
   value: (t: TeamSummary) => number | null;
   format: (v: number, t: TeamSummary) => string;
-  /** Which way is better: 1 higher, -1 lower. */
-  better: 1 | -1;
+  /** Which way is better: 1 higher, -1 lower, 0 neither. */
+  better: 1 | -1 | 0;
   epa?: boolean;
 }
 
@@ -156,7 +157,7 @@ const ROWS: CompareRow[] = [
   { label: "Third downs", value: (t) => (t.thirdDowns.att ? t.thirdDowns.conv / t.thirdDowns.att : null), format: (_, t) => `${t.thirdDowns.conv} of ${t.thirdDowns.att}`, better: 1 },
   { label: "Explosive plays", stat: "explosive", value: (t) => t.explosive, format: (v) => String(v), better: 1 },
   { label: "Turnovers", value: (t) => t.turnovers, format: (v) => String(v), better: -1 },
-  { label: "Plays", value: (t) => t.plays, format: (v) => String(v), better: 1 },
+  { label: "Plays", value: (t) => t.plays, format: (v) => String(v), better: 0 },
 ];
 
 export function TeamCompare({ view, analysis, epaMissing }: { view: GameView; analysis: Analysis; epaMissing: boolean }) {
@@ -167,13 +168,13 @@ export function TeamCompare({ view, analysis, epaMissing }: { view: GameView; an
       <table className={css.compare} data-testid="compare">
         <thead>
           <tr>
-            <th scope="col" style={{ color: colorOf(view.away) }}>
+            <th scope="col" className={css.compareTeam} style={{ borderBottomColor: colorOf(view.away) }}>
               {view.away}
             </th>
             <th scope="col">
               <span className={css.visuallyHidden}>Stat</span>
             </th>
-            <th scope="col" style={{ color: colorOf(view.home) }}>
+            <th scope="col" className={css.compareTeam} style={{ borderBottomColor: colorOf(view.home) }}>
               {view.home}
             </th>
           </tr>
@@ -182,7 +183,7 @@ export function TeamCompare({ view, analysis, epaMissing }: { view: GameView; an
           {ROWS.filter((r) => !r.epa || analysis.hasEpa).map((r, i) => {
             const a = r.value(away);
             const h = r.value(home);
-            const lead = a === null || h === null || a === h ? null : (a - h) * r.better > 0 ? "away" : "home";
+            const lead = a === null || h === null || a === h || r.better === 0 ? null : (a - h) * r.better > 0 ? "away" : "home";
             return (
               <tr key={i}>
                 <td data-lead={lead === "away"}>{a === null ? "–" : r.format(a, away)}</td>
@@ -257,7 +258,7 @@ export function BoxScore({ view, analysis }: { view: GameView; analysis: Analysi
 function PlayerTable({ group, epa }: { group: BoxPlayerGroup; epa: ReturnType<typeof playerEpa> | null }) {
   const col = epa && group.name === "passing" ? { label: "EPA/db", n: "dropbacks", sum: "dropbackEpa" } : epa && group.name === "rushing" ? { label: "EPA/car", n: "carries", sum: "carryEpa" } : epa && group.name === "receiving" ? { label: "EPA/tgt", n: "targets", sum: "targetEpa" } : null;
   return (
-    <div className={css.tableWrap}>
+    <div className={css.tableWrap} tabIndex={0} role="region" aria-label={`${GROUP_NAMES[group.name] ?? group.name}, scrolls sideways`}>
       <table className={css.box} data-group={group.name}>
         <caption>{GROUP_NAMES[group.name] ?? group.name}</caption>
         <thead>

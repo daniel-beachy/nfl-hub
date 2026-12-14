@@ -4,7 +4,7 @@ import { useId, useState, type PointerEvent } from "react";
 import type { GameView } from "../../lib/espn/timeshift.ts";
 import { Card } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
-import type { Analysis, PlayRow } from "./analysis.ts";
+import { playText, type Analysis, type PlayRow } from "./analysis.ts";
 import { Explain } from "./Explain.tsx";
 import css from "./Live.module.css";
 import { useWidth } from "./parts.tsx";
@@ -61,7 +61,7 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
     >
       <div ref={ref} className={css.wpChart} style={{ height: H }} data-testid="wp-chart" data-points={pts.length}>
         {width > 0 && (
-          <svg width={width} height={H} role="img" aria-label={last ? `Win probability chart: ${view.home} ${Math.round(last.wp * 100)}% after the latest play` : "Win probability chart"}>
+          <svg width={width} height={H} role="img" aria-label={last ? `Win probability chart: ${view.home} ${Math.round(last.wp * 100)}% to win after the latest play shown` : "Win probability chart"}>
             <defs>
               <clipPath id={`${clip}top`}>
                 <rect x={0} y={0} width={innerW} height={y(0.5)} />
@@ -74,13 +74,13 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
               {[0, 0.25, 0.5, 0.75, 1].map((t) => (
                 <line key={t} x2={innerW} y1={y(t)} y2={y(t)} className={t === 0.5 ? css.mid : css.gridLine} />
               ))}
-              <text x={-6} y={y(1)} dy="0.32em" textAnchor="end" className={css.axis} fill={colorOf(view.home)}>
+              <text x={-6} y={y(1)} dy="0.32em" textAnchor="end" className={css.axisTeam}>
                 {view.home}
               </text>
               <text x={-6} y={y(0.5)} dy="0.32em" textAnchor="end" className={css.axis}>
                 50%
               </text>
-              <text x={-6} y={y(0)} dy="0.32em" textAnchor="end" className={css.axis} fill={colorOf(view.away)}>
+              <text x={-6} y={y(0)} dy="0.32em" textAnchor="end" className={css.axisTeam}>
                 {view.away}
               </text>
               {bounds.slice(1, -1).map((b) => (
@@ -91,22 +91,30 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
                   {periodLabel(i + 1)}
                 </text>
               ))}
+              {view.status !== "final" && last && innerW - x(last.elapsed) > 110 && (
+                <text x={(x(last.elapsed) + innerW) / 2} y={y(0.5) - 8} textAnchor="middle" className={css.axis}>
+                  Still to play
+                </text>
+              )}
               <path d={shape(pts) ?? ""} fill={colorOf(view.home)} opacity={0.3} clipPath={`url(#${clip}top)`} />
               <path d={shape(pts) ?? ""} fill={colorOf(view.away)} opacity={0.3} clipPath={`url(#${clip}bottom)`} />
               <path d={path(pts) ?? ""} className={css.wpLine} />
-              {pts.map((p) => {
-                const n = swingIndex.get(p.row.play.id);
-                return (
-                  n && (
-                    <g key={p.row.play.id} transform={`translate(${x(p.elapsed)},${y(p.wp)})`} className={css.swing} data-swing={n}>
-                      <circle r={8} />
-                      <text dy="0.34em" textAnchor="middle">
-                        {n}
-                      </text>
-                    </g>
-                  )
-                );
-              })}
+              {placeMarkers(
+                pts.filter((p) => swingIndex.has(p.row.play.id)).map((p) => ({ id: p.row.play.id, n: swingIndex.get(p.row.play.id)!, x: x(p.elapsed), y: y(p.wp) })),
+                innerW,
+                innerH,
+              ).map((m) => (
+                <g key={m.id} className={css.swing} data-swing={m.n}>
+                  {(m.lx !== m.x || m.ly !== m.y) && <line x1={m.x} y1={m.y} x2={m.lx} y2={m.ly} className={css.leader} />}
+                  <circle cx={m.x} cy={m.y} r={2.5} className={css.swingDot} />
+                  <g transform={`translate(${m.lx},${m.ly})`}>
+                    <circle r={8} />
+                    <text dy="0.34em" textAnchor="middle">
+                      {m.n}
+                    </text>
+                  </g>
+                </g>
+              ))}
               {h && (
                 <g pointerEvents="none">
                   <line x1={x(h.elapsed)} x2={x(h.elapsed)} y2={innerH} className={css.rule} />
@@ -122,9 +130,9 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
         {h ? (
           <>
             <span className={css.meta}>
-              Q{h.row.play.period} {h.row.play.clock} · {view.home} {Math.round(h.wp * 100)}%
+              Q{h.row.play.period} {h.row.play.clock} · {view.away} {h.row.play.awayScore}–{h.row.play.homeScore} {view.home} · {h.wp >= 0.5 ? view.home : view.away} {Math.round(Math.max(h.wp, 1 - h.wp) * 100)}% to win
             </span>{" "}
-            {h.row.play.text || h.row.play.type}
+            {playText(h.row.play)}
           </>
         ) : (
           <span className={css.meta}>Tap the chart to read any play.</span>
@@ -135,8 +143,30 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
   );
 }
 
+/**
+ * Numbered markers for the biggest swings, moved apart when they would overlap: each is
+ * tried on its point, then above and below it, further each time, inside the plot.
+ */
+function placeMarkers(ms: { id: string; n: number; x: number; y: number }[], w: number, h: number) {
+  const placed: (typeof ms[number] & { lx: number; ly: number })[] = [];
+  const R = 9;
+  for (const m of [...ms].sort((a, b) => a.n - b.n)) {
+    const lx = Math.min(w - R, Math.max(R, m.x));
+    let spot = { lx, ly: m.y };
+    for (let k = 0; k < 9; k++) {
+      const dy = k === 0 ? 0 : Math.ceil(k / 2) * 2 * R * (k % 2 ? -1 : 1);
+      const ly = Math.min(h - R, Math.max(R, m.y + dy));
+      if (placed.every((p) => Math.hypot(p.lx - lx, p.ly - ly) >= 2 * R)) {
+        spot = { lx, ly };
+        break;
+      }
+    }
+    placed.push({ ...m, ...spot });
+  }
+  return placed;
+}
+
 function Swings({ view, swings }: { view: GameView; swings: PlayRow[] }) {
-  const { colorOf } = useTeamColors();
   return (
     <div className={css.swings}>
       <h3 className={css.subTitle}>
@@ -152,9 +182,9 @@ function Swings({ view, swings }: { view: GameView; swings: PlayRow[] }) {
                 <span className={css.meta}>
                   Q{r.play.period} {r.play.clock}
                 </span>{" "}
-                {r.play.text || r.play.type}
+                {playText(r.play)}
               </span>
-              <span className={css.wpa} style={{ color: colorOf(gainer) }}>
+              <span className={css.wpa}>
                 {gainer} +{Math.abs(r.wpa! * 100).toFixed(0)}%
               </span>
             </li>

@@ -45,7 +45,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   if (!current?.feed) return <Notice title="Loading" />;
   return (
     <LiveContext.Provider value={current.feed}>
-      {replay && <Notice title={`Replay at ${speed}x`}>A finished game played back as if live. Remove “replay” from the address to see today’s games.</Notice>}
+      {replay && (
+        <div style={{ marginBottom: "var(--space-4)" }}>
+          <Notice title={`Replay at ${speed}x`}>A finished game played back as if live. Remove “replay” from the address to see today’s games.</Notice>
+        </div>
+      )}
       {children}
     </LiveContext.Provider>
   );

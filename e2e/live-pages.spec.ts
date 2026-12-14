@@ -94,7 +94,7 @@ test.describe("slate (M2-5)", () => {
     const tile = page.locator('[data-group="final"] [data-game="401873063"]');
     await expect(tile).toContainText("Final");
     await expect(tile.locator('[data-winner="true"]')).toContainText("SF");
-    await expect(tile).toContainText("Hub model, pregame");
+    await expect(tile).toContainText("Hub pregame: SF 62%");
   });
 });
 

@@ -9,6 +9,13 @@
   text-underline-offset: 0.2em;
   cursor: help;
 }
+/* On touch screens the hit area reaches a full tap target without moving the text. */
+@media (pointer: coarse) {
+  .term {
+    padding-block: 0.7rem;
+    margin-block: -0.7rem;
+  }
+}
 .term:hover {
   text-decoration-color: var(--text);
 }

@@ -4,7 +4,7 @@ import { getTeam, type TeamId } from "../../../../shared/teams.ts";
 import type { GameView } from "../../lib/espn/timeshift.ts";
 import { Badge, Card, Notice, PageHeader } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
-import { analyze, type Analysis } from "./analysis.ts";
+import { analyze, playText, type Analysis } from "./analysis.ts";
 import { DelayControls, DelayPanel, useDelayPanel } from "./DelayBar.tsx";
 import { Explain, ExplainProvider } from "./Explain.tsx";
 import { BoxScore, Drives, PlayFeed, TeamCompare } from "./GameTables.tsx";
@@ -20,10 +20,17 @@ import { WpChart } from "./WpChart.tsx";
 // `useDelayed().game` and what `analyze` derives from it, never from the feed's newest
 // data, so nothing on the page or in the tab title can be ahead of the viewer (plan 9.3).
 
+/** True when the period has run out and the next has not started: no down to show. */
+function between(v: GameView): boolean {
+  const last = v.plays.at(-1);
+  return v.clock === "0:00" || (!!last && /end period|end of (half|quarter)/i.test(last.type));
+}
+
 function statusText(v: GameView): string {
   if (v.status === "pre") return `Kickoff ${kickoffText(v.kickoff)}`;
   if (v.status === "final") return v.period && v.period > 4 ? "Final (OT)" : "Final";
   if (!v.period) return "Under way";
+  if (between(v)) return v.period === 2 ? "Halftime" : v.period < 4 ? `End of Q${v.period}` : v.period === 4 ? "End of regulation" : "End of OT";
   return `${v.period > 4 ? (v.period > 5 ? `${v.period - 4}OT` : "OT") : `Q${v.period}`} ${v.clock ?? ""}`.trim();
 }
 
@@ -52,13 +59,13 @@ export function Game() {
 
   return (
     <ExplainProvider view={view} analysis={analysis}>
+      <Link className={css.back} to={{ pathname: "..", search }}>
+        ← All games
+      </Link>
       <PageHeader title={view ? `${getTeam(view.away).nickname} at ${getTeam(view.home).nickname}` : "Game"}>
         <DelayControls open={panel.open} onToggle={panel.toggle} />
       </PageHeader>
       <div className={css.stack}>
-        <Link className={css.back} to={{ pathname: "..", search }}>
-          ← All games
-        </Link>
         {panel.open && <DelayPanel onDone={panel.close} />}
         <Retrying health={gameHealth} />
         {!view && gameHealth.status === "loading" && <Notice title="Loading game" />}
@@ -114,7 +121,7 @@ function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: numbe
         </div>
         {team(view.home, view.score?.home, "home")}
       </div>
-      {s && view.status === "in" && <FieldStrip view={view} />}
+      {s && view.status === "in" && !between(view) && <FieldStrip view={view} />}
       <div className={css.headerFoot}>
         {view.status !== "pre" && homeWp !== null ? (
           <WpBar home={view.home} away={view.away} homeWp={homeWp} label="Win probability (ESPN)" />
@@ -124,7 +131,7 @@ function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: numbe
         {lastReal && view.status === "in" && (
           <p className={css.lastPlay}>
             <span className={css.meta}>Last play · </span>
-            {lastReal.text || lastReal.type}
+            {playText(lastReal)}
           </p>
         )}
         <div className={css.headerBadges}>

@@ -114,6 +114,12 @@
   font-weight: 600;
   white-space: nowrap;
 }
+/* Touch screens: full-size targets (QA 2026-12-14). */
+@media (pointer: coarse) {
+  .segmented button {
+    height: 2.5rem;
+  }
+}
 .segmented button[aria-pressed="true"] {
   background: var(--surface-3);
   color: var(--text);

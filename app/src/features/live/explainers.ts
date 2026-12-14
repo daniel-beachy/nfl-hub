@@ -17,9 +17,12 @@ export interface Explainer {
   example: string | null;
 }
 
+/** Cut at a word, never inside one. */
 const short = (text: string, max = 90) => {
   const t = text.replace(/\s+/g, " ").trim();
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max * 0.6)).replace(/[\s,.;:(-]+$/, "")}…`;
 };
 const when = (r: PlayRow) => `Q${r.play.period} ${r.play.clock}`;
 const nick = (id: string | null) => id ?? "";
@@ -36,6 +39,7 @@ function extreme(rows: readonly PlayRow[], pick: (r: PlayRow) => number | null, 
 
 export function explain(id: StatId, view: GameView | null, a: Analysis | null): Explainer {
   const rows = a?.rows.filter((r) => r.counts) ?? [];
+  const sofar = view?.status === "final" ? "of the game" : "so far";
   switch (id) {
     case "epa": {
       const top = extreme(rows, (r) => r.epa, 1);
@@ -45,7 +49,7 @@ export function explain(id: StatId, view: GameView | null, a: Analysis | null): 
         what: "How much a play changed the number of points the offense can expect to score on this drive. It values a play by the situation it leaves, not just its yards: 4 yards on 3rd and 3 is worth far more than 4 yards on 3rd and 10.",
         how: "Every down, distance and field position has an expected-points value, measured from years of real NFL plays (1st and 10 at your own 25 is worth about +0.9; 1st and goal at the 1 about +5.4). EPA is the value after the snap minus the value before it. A touchdown counts as its points minus what the other team is expected to score after the kickoff; a turnover hands the value to the other team.",
         good: "Most plays fall between −1 and +1. Anything above +2 is a big play; below −2 is a disaster (sacks on 3rd down, interceptions).",
-        example: top && low && top !== low ? `Best so far: ${when(top)}, ${nick(top.offense)}, “${short(top.play.text)}” ${signed(top.epa!, 1)}. Worst: ${when(low)}, ${nick(low.offense)}, “${short(low.play.text)}” ${signed(low.epa!, 1)}.` : null,
+        example: top && low && top !== low ? `Best ${sofar}: ${when(top)}, ${nick(top.offense)}, “${short(top.play.text)}” ${signed(top.epa!, 1)}. Worst: ${when(low)}, ${nick(low.offense)}, “${short(low.play.text)}” ${signed(low.epa!, 1)}.` : null,
       };
     }
     case "epaPerPlay": {
@@ -87,8 +91,8 @@ export function explain(id: StatId, view: GameView | null, a: Analysis | null): 
         title: "Win probability added (WPA)",
         what: "How much one play changed a team's chance of winning. Unlike EPA it cares about the score and the clock, so a 3-yard run can be huge late in a close game and meaningless in a blowout.",
         how: "Win probability after the play minus win probability after the play before, from ESPN's numbers. The feed shows it for the team that gained.",
-        good: "Most plays move it under 2 points. A swing of 10 points or more is one of the game's turning points; these are marked on the chart and listed under “What mattered”.",
-        example: big && view ? `Biggest so far: ${when(big)}, “${short(big.play.text)}” moved ${(big.wpa! > 0 ? view.home : view.away)} ${Math.abs(big.wpa! * 100).toFixed(1)} points.` : null,
+        good: "Most plays move it by under 2 percentage points. A swing of 10 points or more is one of the game's turning points; these are marked on the chart and listed under “What mattered”.",
+        example: big && view ? `Biggest ${sofar}: ${when(big)}, “${short(big.play.text)}” moved ${(big.wpa! > 0 ? view.home : view.away)} ${Math.abs(big.wpa! * 100).toFixed(1)} percentage points.` : null,
       };
     }
     case "explosive": {
@@ -102,7 +106,7 @@ export function explain(id: StatId, view: GameView | null, a: Analysis | null): 
         what: "Long gains. Offenses that produce them score far more often, because they skip the downs where drives usually die.",
         how: `A completed pass or scramble of ${EXPLOSIVE.pass} yards or more, or a run of ${EXPLOSIVE.rush} or more, counted from the play's own yardage.`,
         good: "An NFL offense averages about 6 to 8 a game. Ten or more is a big day.",
-        example: best ? `Longest so far: ${when(best)}, ${nick(best.offense)}, “${short(best.play.text)}”.` : null,
+        example: best ? `Longest ${sofar}: ${when(best)}, ${nick(best.offense)}, “${short(best.play.text)}”.` : null,
       };
     }
     case "passEpa":

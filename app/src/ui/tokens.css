@@ -65,8 +65,9 @@
   --text-muted: #56606d;
   --text-faint: #7d8794;
   --accent: #0b5cad;
-  --ok: #18794e;
-  --warn: #8a6100;
+  /* Dark enough for 4.5:1 as small badge text on --surface-3 (QA 2026-12-14). */
+  --ok: #136640;
+  --warn: #7a5500;
   --bad: #c62a2f;
   --shadow: 0 8px 28px rgb(20 24 29 / 0.16);
   --scrim: rgb(20 24 29 / 0.4);

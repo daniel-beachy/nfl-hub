@@ -47,7 +47,7 @@ export function Slate() {
         {!slate && slateHealth.status === "retrying" && !slateHealth.lastOkAt && <Notice title="ESPN not responding" tone="warn">{slateHealth.error}</Notice>}
         {slate && slate.games.length === 0 && <Notice title="No games this week">ESPN lists no games right now. Check back closer to kickoff.</Notice>}
         {slate?.syncingSeconds != null && (
-          <Notice title={`Syncing, ${slate.syncingSeconds} s`}>Games in progress appear once the page has scores from as far back as your delay.</Notice>
+          <Notice title={`Syncing · ${slate.syncingSeconds} s left`}>Games in progress appear once the page has scores from as far back as your delay.</Notice>
         )}
         {groups && (
           <>
@@ -104,10 +104,10 @@ function Tile({ game: g, hub }: { game: SlateGameView; hub: number | null }) {
       )}
       {live && s?.homeWp != null ? (
         <WpBar home={g.home} away={g.away} homeWp={s.homeWp} label="Win probability (ESPN)" />
-      ) : hub !== null ? (
+      ) : hub !== null && g.state === "pre" ? (
         <WpBar home={g.home} away={g.away} homeWp={hub} label="Hub model, pregame" />
       ) : null}
-      {live && s?.homeWp != null && hub !== null && (
+      {g.state !== "pre" && !g.syncing && hub !== null && (live ? s?.homeWp != null : true) && (
         <div className={css.meta}>
           Hub pregame: {hub >= 0.5 ? g.home : g.away} {Math.round(Math.max(hub, 1 - hub) * 100)}%
         </div>

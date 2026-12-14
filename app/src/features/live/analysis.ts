@@ -92,6 +92,17 @@ const isTouchdown = (p: LivePlay, prev: LivePlay | undefined, offenseIsHome: boo
   return pts >= 6;
 };
 
+/**
+ * A giveaway: ESPN's own flag, or a pass or run that ends with the other team holding the
+ * ball without a score, short of fourth down (ESPN does not flag a fumble lost on a lateral).
+ */
+function isTurnover(r: PlayRow, prev: LivePlay | undefined): boolean {
+  if (r.play.turnover) return true;
+  if (!r.counts || !r.offense || !r.play.end.team || r.play.end.team === r.offense || r.play.start.down === 4) return false;
+  const scored = r.play.homeScore !== (prev?.homeScore ?? 0) || r.play.awayScore !== (prev?.awayScore ?? 0);
+  return !scored;
+}
+
 function summarize(team: TeamId, rows: readonly PlayRow[], home: TeamId, hasEpa: boolean): TeamSummary {
   const own = rows.filter((r) => r.counts && r.offense === team);
   const withEpa = own.filter((r) => r.epa !== null);
@@ -121,7 +132,7 @@ function summarize(team: TeamId, rows: readonly PlayRow[], home: TeamId, hasEpa:
     rushEpa: per(rushes),
     thirdDowns: third,
     explosive: own.filter((r) => r.explosive).length,
-    turnovers: own.filter((r) => r.play.turnover).length,
+    turnovers: rows.filter((r, i) => r.offense === team && isTurnover(r, rows[i - 1]?.play)).length,
   };
 }
 
@@ -279,3 +290,6 @@ export function playerEpa(rows: readonly PlayRow[], groups: readonly BoxPlayerGr
 
 export const signed = (v: number, digits = 2) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(digits)}`;
 export const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+/** ESPN's text, with the space it sometimes drops between sentences ("SUCCEEDS.PENALTY") put back. */
+export const playText = (p: Pick<LivePlay, "text" | "type">) => (p.text || p.type).replace(/\.(?=[A-Z]{2})/g, ". ").replace(/\s+/g, " ").trim();

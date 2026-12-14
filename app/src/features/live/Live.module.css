@@ -27,11 +27,12 @@
   white-space: nowrap;
 }
 .back {
-  justify-self: start;
-  font-size: var(--text-sm);
-  min-height: var(--tap);
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  width: fit-content;
+  min-height: 2rem;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
 }
 .subTitle {
   font-size: var(--text-sm);
@@ -47,7 +48,8 @@
   gap: var(--space-2);
 }
 .pill {
-  min-height: 2rem;
+  /* The same height as a Segmented control beside it. */
+  min-height: calc(1.875rem + 6px);
   padding: 0 var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-full);
@@ -580,6 +582,10 @@
 .tableWrap {
   overflow-x: auto;
   padding: 0 var(--space-4) var(--space-3);
+  /* A shadow at an edge while there is more to scroll to. */
+  background:
+    linear-gradient(to left, var(--surface) 30%, transparent) right / 2.5rem 100% no-repeat local,
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.35), transparent) right / 0.9rem 100% no-repeat scroll;
 }
 .box {
   width: 100%;
@@ -604,6 +610,7 @@
   font-weight: 600;
 }
 .box th:first-child {
+  z-index: 1;
   position: sticky;
   left: 0;
   background: var(--surface);
@@ -640,4 +647,39 @@
 .compare td {
   border-bottom: 0;
   vertical-align: middle;
+}
+
+.leader {
+  stroke: var(--text-faint);
+}
+.swingDot {
+  fill: var(--text);
+  stroke: none;
+}
+.axisTeam {
+  fill: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+}
+.compareTeam {
+  border-bottom: 3px solid;
+}
+.scoreAfter {
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.teamChip {
+  color: var(--text);
+  border-left-width: 3px;
+}
+.wpa {
+  color: var(--text-muted);
+}
+@media (pointer: coarse) {
+  .pill {
+    min-height: calc(2.5rem + 6px);
+  }
+  .back {
+    min-height: var(--tap);
+  }
 }

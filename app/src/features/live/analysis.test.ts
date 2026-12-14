@@ -36,6 +36,9 @@ describe("analyze", () => {
       expect(t.thirdDowns.conv).toBeLessThanOrEqual(t.thirdDowns.att);
       expect(t.thirdDowns.att).toBeGreaterThan(5);
     }
+    // DAL threw an interception and lost a fumble on the last play's laterals, which ESPN does not flag.
+    expect(a.teams.home.turnovers).toBe(2);
+    expect(a.teams.away.turnovers).toBe(0);
     // A 46-40 shootout: both offenses well above zero.
     expect(a.teams.away.epaPerPlay!).toBeGreaterThan(0.1);
     expect(a.teams.home.epaPerPlay!).toBeGreaterThan(0);
