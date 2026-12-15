@@ -10,9 +10,15 @@ import { TEAM_IDS, type TeamId } from "../../shared/teams.ts";
 
 /** Sources that keep settled markets (as 0 or 1) or forecast every team, in this order. */
 export const REFERENCE_SOURCES: readonly SourceId[] = ["espn-fpi", "kalshi", "polymarket"];
-/** A team every reference has at or below this is out; at or above SETTLED_IN, in. */
+/**
+ * A team every reference has at or below this is out; at or above SETTLED_IN, in. In is 95%,
+ * not 98%: prediction markets keep a margin on a near-lock (KC at Kalshi 0.975 and Polymarket
+ * 0.9685 to make the playoffs on 2026-12-14, with FPI at 1) while the books have already pulled
+ * it, so 98% left DraftKings partial for days (issue #8). Out stays at 2%: live long shots sit
+ * at 3 to 4% (DET and MIN to win the Super Bowl on 2026-12-15), and they are not eliminated.
+ */
 export const SETTLED_OUT = 0.02;
-export const SETTLED_IN = 0.98;
+export const SETTLED_IN = 0.95;
 
 type ProbabilityMetric = Exclude<TeamMetric, "wins">;
 const isProbabilityMetric = (m: string | undefined): m is ProbabilityMetric =>

@@ -14,7 +14,7 @@ Coverage below was recorded live on 2026-11-13 (season 2026, after week 9), with
 | `kalshi` | standard | market | superBowl, conference, division, playoffs, seed1 (32 each) | all seven (cpoy 20) |
 | `bovada` | bonus | market | superBowl, conference, division (32 each); also playoffs 27, seed1 24, wins 19 | all seven (oroy 22), captured but not expected |
 
-"Healthy" for every source means `status: "ok"` in the snapshot block, which requires every metric in the adapter's `expects` at 32 teams, every expected award present, complete groups summing to 0.95 to 1.6 before normalization, playoffs summing to 12 to 17 and wins to 245 to 299 when all 32 teams are present. A team a book has pulled because it is all but in or out counts as present: by the other sources the same day (ESPN FPI, Kalshi, Polymarket all at 0.02 or below, or 0.98 or above) for any probability metric, or by the book's own odds for playoffs (DATA-CONTRACT 2.2 steps 10 and 5a). A block with less is `partial`; a block with nothing usable is `error`.
+"Healthy" for every source means `status: "ok"` in the snapshot block, which requires every metric in the adapter's `expects` at 32 teams, every expected award present, complete groups summing to 0.95 to 1.6 before normalization, playoffs summing to 12 to 17 and wins to 245 to 299 when all 32 teams are present. A team a book has pulled because it is all but in or out counts as present: by the other sources the same day (ESPN FPI, Kalshi, Polymarket all at 0.02 or below, or 0.95 or above) for any probability metric, or by the book's own odds for playoffs (DATA-CONTRACT 2.2 steps 10 and 5a). A block with less is `partial`; a block with nothing usable is `error`.
 
 ## ESPN FPI (`espn-fpi`)
 

@@ -24,6 +24,15 @@ describe("settledBy", () => {
     expect(settledBy([reference({ SF: { division: 1 } }), reference({ SF: { division: 0.985 } }, "kalshi")], "division", "SF")).toBe(1);
     expect(settledBy([], "division", "SF")).toBeUndefined();
   });
+
+  test("a near-lock the markets price with a margin is settled in; a live long shot is not out", () => {
+    // KC to make the playoffs on 2026-12-14 (issue #8), and DET to win the Super Bowl on 2026-12-15.
+    const kc = [reference({ KC: { playoffs: 1 } }), reference({ KC: { playoffs: 0.975 } }, "kalshi"), reference({ KC: { playoffs: 0.9685 } }, "kalshi")];
+    expect(settledBy(kc, "playoffs", "KC")).toBe(1);
+    expect(settledBy([reference({ KC: { playoffs: 0.94 } })], "playoffs", "KC")).toBeUndefined();
+    const det = [reference({ DET: { superBowl: 0.04 } }), reference({ DET: { superBowl: 0.0324 } }, "kalshi")];
+    expect(settledBy(det, "superBowl", "DET")).toBeUndefined();
+  });
 });
 
 describe("settleCoverage", () => {
