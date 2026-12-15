@@ -5,7 +5,7 @@ import type { ModelSeason } from "../../../../shared/model.ts";
 import { normalizeScoreboard } from "../../lib/espn/game.ts";
 import { parseScoreboard } from "../../lib/espn/schemas.ts";
 import { slateAt, type SlateGameView } from "../../lib/espn/timeshift.ts";
-import { groupSlate, hubHomeWin } from "./slate.ts";
+import { groupSlate, hubHomeWin, parseWeek, weekKey, weekLabel, weekOptions } from "./slate.ts";
 
 // A real scoreboard (2026-11-16: thirteen finals and the Monday night game), plus made-up
 // live games, grouped as the slate page shows them.
@@ -50,5 +50,32 @@ describe("hubHomeWin", () => {
     expect(hubHomeWin(model, { ...game, home: game.away, away: game.home })).toBeNull();
     expect(hubHomeWin(model, { ...game, kickoff: game.kickoff + 7 * 86_400_000 })).toBeNull();
     expect(hubHomeWin(null, game)).toBeNull();
+  });
+});
+
+describe("choosing a week (M2-8)", () => {
+  it("offers every regular week and the playoffs, 17 weeks in 2020 and 18 after", () => {
+    expect(weekOptions(2020)).toHaveLength(17 + 4);
+    expect(weekOptions(2025).map((o) => o.key)).toEqual([...Array.from({ length: 18 }, (_, i) => String(i + 1)), "wc", "div", "conf", "sb"]);
+    // ESPN's week 4 of the postseason is the Pro Bowl: the Super Bowl is week 5.
+    expect(weekOptions(2025).at(-1)).toEqual({ key: "sb", label: "Super Bowl", query: { season: 2025, seasonType: 3, week: 5 } });
+  });
+
+  it("reads the address, and ignores what it does not offer", () => {
+    expect(parseWeek("2025", "3", 2026)).toEqual({ season: 2025, seasonType: 2, week: 3 });
+    expect(parseWeek("2024", "conf", 2026)).toEqual({ season: 2024, seasonType: 3, week: 3 });
+    for (const [s, w] of <[string | null, string | null][]>[["2019", "3"], ["2027", "3"], ["2020", "18"], ["2025", "19"], ["2025", "probowl"], ["x", "1"], [null, "1"], ["2025", null]]) {
+      expect(parseWeek(s, w, 2026)).toBeNull();
+    }
+  });
+
+  it("names the week the scoreboard shows", () => {
+    expect(weekKey({ seasonType: 2, week: 15 })).toBe("15");
+    expect(weekKey({ seasonType: 3, week: 5 })).toBe("sb");
+    expect(weekKey({ seasonType: 3, week: 4 })).toBeNull();
+    expect(weekKey({ seasonType: 1, week: 2 })).toBeNull();
+    expect(weekLabel({ seasonType: 3, week: 1 })).toBe("Wild Card");
+    expect(weekLabel({ seasonType: 2, week: 18 })).toBe("Week 18");
+    expect(weekLabel(slate)).toBe("Week 10");
   });
 });

@@ -3,11 +3,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { epTableSchema } from "../../../../shared/ep.ts";
 import { estimateEpa, teamEpa } from "../../../../shared/epa.ts";
+import { officialGameSchema } from "../../../../shared/official.ts";
 import { normalizeSummary } from "../../lib/espn/game.ts";
 import { summaryAt } from "../../lib/espn/replay.ts";
 import { parseSummary } from "../../lib/espn/schemas.ts";
 import { viewAt } from "../../lib/espn/timeshift.ts";
-import { analyze, elapsedAt, playerEpa, shortNames } from "./analysis.ts";
+import { analyze, elapsedAt, playerEpa, sameName, shortNames } from "./analysis.ts";
 import { explain, type StatId } from "./explainers.ts";
 
 // The game page's numbers, on the real fixture game (SF 46 at DAL 40) with the real
@@ -108,6 +109,69 @@ describe("players", () => {
   });
 });
 
+// M2-8: a 2025 game (ARI 20 at NO 13, week 1) with nflverse's official file as the
+// pipeline writes it (pipeline/live-model/official.ts), committed for the browser tests.
+describe("official EPA (M2-8)", () => {
+  const read = (path: string) => JSON.parse(readFileSync(join(root, path), "utf8")) as unknown;
+  const p2025 = parseSummary(read("app/src/lib/espn/fixtures/summary-401772718.json"));
+  if (!p2025.ok) throw new Error(p2025.error);
+  const final2025 = viewAt(normalizeSummary(p2025.value, Date.now())!, Infinity);
+  const official = officialGameSchema.parse(read("e2e/fixtures/data/live/official/2025/401772718.json"));
+  const o = analyze(final2025, table, official);
+  const est = analyze(final2025, table);
+
+  it("uses nflverse's EPA on every play it matched, and its win probability", () => {
+    expect(final2025.status).toBe("final");
+    expect(o).toMatchObject({ epaSource: "official", wpSource: "nflverse", hasEpa: true });
+    expect(est).toMatchObject({ epaSource: "estimated", wpSource: "espn", official: null });
+    expect(o.official!.countedOfficial).toBe(o.official!.counted);
+    expect(o.official!.matched).toBe(o.official!.matchable);
+    for (const side of ["home", "away"] as const) {
+      const team = final2025[side];
+      const counted = o.rows.filter((r) => r.counts && r.offense === team);
+      // The team total is nflverse's own EPA summed over the same plays, not the estimate.
+      expect(o.teams[side].epa).toBeCloseTo(counted.reduce((s, r) => s + r.official!.epa!, 0), 9);
+      expect(o.teams[side].epa).not.toBeCloseTo(est.teams[side].epa!, 1);
+      expect(o.teams[side].successRate).toBeCloseTo(counted.filter((r) => r.official!.epa! > 0).length / counted.length, 9);
+    }
+    // Win probability is nflverse's after every matched play, ESPN's nowhere.
+    expect(o.wp.every((p) => p.row.official !== null && p.wp === p.row.official.homeWp)).toBe(true);
+    expect(o.wp.length).toBeGreaterThan(150);
+    expect(o.swings).toHaveLength(5);
+  });
+
+  it("is ignored before the game is final for the viewer, and for another game", () => {
+    const t = Date.parse(p2025.value.drives!.previous[10]!.plays[0]!.wallclock!);
+    const early = viewAt(normalizeSummary(p2025.value, Date.now())!, t);
+    expect(early.status).not.toBe("final");
+    expect(analyze(early, table, official)).toMatchObject({ epaSource: "estimated", wpSource: "espn", official: null });
+    expect(analyze(view, table, official).epaSource).toBe("estimated");
+  });
+
+  it("credits players by nflverse's names", () => {
+    expect(sameName("K.Murray", "Kyler Murray")).toBe(true);
+    expect(sameName("Mi.Wilson", "Michael Wilson")).toBe(true);
+    expect(sameName("Mi.Wilson", "Mike Williams")).toBe(false);
+    expect(sameName("A.St. Brown", "Amon-Ra St. Brown")).toBe(true);
+    expect(sameName("M.Harrison", "Marvin Harrison Jr.")).toBe(true);
+    expect(sameName("Murray", "Kyler Murray")).toBe(false);
+    const box = final2025.box.state === "ok" ? final2025.box.box : null;
+    const players = playerEpa(o.rows, box!.players);
+    const receiving = box!.players.find((g) => g.team === "ARI" && g.name === "receiving")!;
+    // Michael Wilson ("Mi.Wilson" in play text) cannot be found from ESPN's text, but is from nflverse's name.
+    const wilson = receiving.players.find((r) => r.name === "Michael Wilson")!;
+    expect(playerEpa(est.rows, box!.players).get(wilson.id)?.targets ?? 0).toBe(0);
+    expect(players.get(wilson.id)!.targets).toBe(Number(wilson.stats[receiving.labels.indexOf("TGTS")]));
+  });
+
+  it("says which EPA is shown", () => {
+    expect(explain("epaSource", final2025, o).title).toBe("EPA: official (nflverse)");
+    expect(explain("epaSource", final2025, o).how).toMatch(/passes and runs got their official EPA/);
+    expect(explain("epaSource", final2025, est).title).toBe("Why “estimated”");
+    expect(explain("wp", final2025, o).how).toMatch(/nflverse's win probability/);
+  });
+});
+
 describe("elapsedAt", () => {
   it("counts game time across quarters and overtime", () => {
     expect(elapsedAt(1, "15:00")).toBe(0);
@@ -120,12 +184,12 @@ describe("elapsedAt", () => {
 });
 
 describe("explainers (M2-7)", () => {
-  const stats: StatId[] = ["epa", "epaPerPlay", "success", "wp", "wpa", "explosive", "passEpa", "rushEpa", "playerEpa", "estimated"];
+  const stats: StatId[] = ["epa", "epaPerPlay", "success", "wp", "wpa", "explosive", "passEpa", "rushEpa", "playerEpa", "epaSource"];
   it("every stat has all three parts, and the game stats an example from this game", () => {
     for (const s of stats) {
       const e = explain(s, view, a);
       expect(e.title && e.what && e.how && e.good).toBeTruthy();
-      if (s !== "playerEpa" && s !== "estimated") expect(e.example, s).toBeTruthy();
+      if (s !== "playerEpa" && s !== "epaSource") expect(e.example, s).toBeTruthy();
     }
   });
   it("gives no example before there is a game", () => {

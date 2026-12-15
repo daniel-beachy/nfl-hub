@@ -1,18 +1,36 @@
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { seasonForDate } from "../../../../shared/ids.ts";
 import { useSearchParams } from "react-router";
 import { LiveFeed, type FeedState } from "../../lib/espn/feed.ts";
 import { loadReplay } from "../../lib/espn/replay.ts";
-import { espnSource } from "../../lib/espn/source.ts";
+import { espnSource, type WeekQuery } from "../../lib/espn/source.ts";
 import { cutoffFor, slateAt, viewAt, type GameView, type SlateView } from "../../lib/espn/timeshift.ts";
 import { usePrefs } from "../../lib/prefs.ts";
 import { Notice } from "../../ui/primitives.tsx";
+import { parseWeek, weekKey } from "./slate.ts";
 
 // One LiveFeed for the whole Live area, made when the area opens and stopped when it
 // closes. With `?replay={eventId}` in the address (plan 9.5) the feed runs on a replay of
 // that finished game instead of ESPN: `&speed=20` (game seconds per second, the default)
-// and `&from=1800` (start that many seconds after the first play).
+// and `&from=1800` (start that many seconds after the first play). Outside a replay,
+// `?season=2025&week=3` makes the slate show that week (M2-8; slate.ts).
 
 const LiveContext = createContext<LiveFeed | null>(null);
+
+/** The NFL season today belongs to (January and February close the season before). */
+export const currentSeason = () => seasonForDate(new Date().toISOString().slice(0, 10));
+
+/** The week chosen in the address, or null for ESPN's current week (and always in a replay). */
+export function useChosenWeek(): WeekQuery | null {
+  const [params] = useSearchParams();
+  if (params.get("replay")) return null;
+  return parseWeek(params.get("season"), params.get("week"), currentSeason());
+}
+
+export function useIsReplay(): boolean {
+  const [params] = useSearchParams();
+  return params.has("replay");
+}
 
 export function LiveProvider({ children }: { children: ReactNode }) {
   const [params] = useSearchParams();
@@ -21,6 +39,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const from = params.has("from") ? Number(params.get("from")) || 0 : undefined;
   const key = replay ? `${replay}|${speed}|${from}` : "espn";
   const [made, setMade] = useState<{ key: string; feed: LiveFeed | null; error: string | null } | null>(null);
+  const week = useChosenWeek();
+  const weekRef = useRef(week);
+  useEffect(() => {
+    weekRef.current = week;
+  });
 
   useEffect(() => {
     let wanted = true;
@@ -29,6 +52,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       (source) => {
         if (!wanted) return;
         feed = new LiveFeed(source);
+        feed.setWeek(weekRef.current);
         feed.start();
         setMade({ key, feed, error: null });
       },
@@ -41,6 +65,10 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   }, [key, replay, speed, from]);
 
   const current = made?.key === key ? made : null;
+  const wantedWeek = week ? `${week.season}|${weekKey(week)}` : "";
+  useEffect(() => {
+    current?.feed?.setWeek(weekRef.current);
+  }, [current?.feed, wantedWeek]);
   if (current?.error) return <Notice title="This replay could not be loaded" tone="bad">{current.error}</Notice>;
   if (!current?.feed) return <Notice title="Loading" />;
   return (

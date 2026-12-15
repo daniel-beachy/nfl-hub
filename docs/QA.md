@@ -92,7 +92,7 @@ Use the replay harness for most checks, then at least one real live window.
 | L6 | EPA signs and special cases: touchdown, field goal, turnover, turnover on downs, safety, punt, penalty, kneel, end of half, overtime | Sign and rough size are sensible on a reviewed sample of each |
 | L7 | EPA accuracy | Numbers in `docs/LIVE-MODEL.md` are reproducible and meet the stated targets, or the miss is reported |
 | L8 | Team totals | EPA per play, success rate and splits equal the sum of the play feed |
-| L9 | Estimated against official | A finished game shows official nflverse values with the label; an in-progress game shows "estimated" |
+| L9 | Estimated against official | A finished game shows official nflverse values with the label "EPA official (nflverse)" and nflverse's win probability; an in-progress game, or a final one whose file is not out yet, shows "estimated"; the official file is never requested before the game is final for the viewer |
 | L10 | ESPN failures: timeout, 500, malformed JSON, empty plays array | Last good data stays; a retry notice shows; recovery is automatic |
 | L11 | Tab hidden for 10 minutes, laptop sleep, network drop | Polling pauses and resumes; no burst of requests; the buffer recovers |
 | L12 | Request rate | No more than one scoreboard call per 15 s and one summary per 10 s |
@@ -100,7 +100,7 @@ Use the replay harness for most checks, then at least one real live window.
 | L14 | Explainers | Every advanced stat has one; the math in each is right |
 | L15 | Biggest-swing and "what mattered" lists | The listed plays really are the largest by WPA or EPA |
 | L16 | Phone use during a game | Readable at arm's length; no layout shift as plays arrive; scroll position kept when the feed updates |
-| L17 | Post-game for a 2021 game | Loads and is complete |
+| L17 | Post-game for a 2021 game | Found with the slate's season and week choice (regular season and playoffs, 2020 to now); loads and is complete; "All games" returns to that week |
 
 ## A. Players (M3)
 

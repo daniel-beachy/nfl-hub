@@ -12,6 +12,8 @@ TypeScript run with `tsx`. The design is in `docs/PLAN.md` sections 5 to 7; the 
 | `npm run nflverse -- --seasons 2020-2026 --datasets pbp --dry-run` | Same for some seasons or datasets; `--dry-run` writes no manifest |
 | `npm run model` | Hub forecasts after every game day since 2020 into `derived/model/{season}.json`; unchanged seasons keep their file |
 | `npm run compile` | Snapshots and model files into `derived/season/{season}/series.json` and `weekly.json`, for every season since 2020 |
+| `npm run ep-table` | The EP table for live EPA into `derived/live/ep-table.json` (`docs/DATA-CONTRACT.md` 8) |
+| `npm run official-epa` | Official nflverse EPA per finished game since 2020 into `derived/live/official/{season}/{espnId}.json`; only seasons nflverse rebuilt (`--seasons 2025 --force` to redo one) (`docs/DATA-CONTRACT.md` 9) |
 | `npm run health -- --no-issues` | Write `derived/status.json` without touching GitHub issues |
 | `npm run check` | Typecheck, lint, tests, build. Run before every commit |
 

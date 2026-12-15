@@ -5,4 +5,6 @@ Real files copied unchanged from the live site on 2026-11-15, served under `/dat
 - `data/season/2026/series.json` and `weekly.json` from https://daniel-beachy.github.io/nfl-hub/data/season/2026/
 - `data/status.json` from https://daniel-beachy.github.io/nfl-hub/data/status.json
 
+- `data/live/official/2025/{401772718,401772795,401772921}.json`: official EPA files written by `npm run official-epa -- --seasons 2025` on 2026-12-14 (pipeline output, as the live site will serve them), for the three 2025 ESPN summaries in `app/src/lib/espn/fixtures/`.
+
 Never hand-edit values here. A test that needs different data (a missing source, say) changes the JSON in flight through `serveFixtures(page, edit)`. To refresh, copy newer files from the live site; tests that name a team or source may need updating.

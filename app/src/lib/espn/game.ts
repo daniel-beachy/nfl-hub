@@ -256,6 +256,8 @@ export interface SlateGame {
 export interface LiveSlate {
   fetchedAt: number;
   season: number | null;
+  /** ESPN's season type: 2 regular season, 3 postseason. */
+  seasonType: number | null;
   week: number | null;
   games: SlateGame[];
   dropped: number;
@@ -299,5 +301,5 @@ export function normalizeScoreboard(raw: EspnScoreboard, fetchedAt: number, drop
     else dropped++;
   }
   games.sort((a, b) => a.kickoff - b.kickoff || a.id.localeCompare(b.id));
-  return { fetchedAt, season: raw.season?.year ?? null, week: raw.week?.number ?? null, games, dropped };
+  return { fetchedAt, season: raw.season?.year ?? null, seasonType: raw.season?.type ?? null, week: raw.week?.number ?? null, games, dropped };
 }

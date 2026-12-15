@@ -2,13 +2,20 @@
 // and the replay harness (replay.ts, plan 9.5) are interchangeable, and a proxy can be
 // added later by changing one base URL (plan 3, "Worker later").
 
+/** One week of a season on ESPN's scoreboard: `seasonType` 2 is the regular season, 3 the postseason (weeks 1 to 3, then 5 for the Super Bowl; 4 is the Pro Bowl). */
+export interface WeekQuery {
+  season: number;
+  seasonType: 2 | 3;
+  week: number;
+}
+
 export interface LiveSource {
   /** The feed's clock, epoch ms. Real time for ESPN; game time, possibly sped up, in a replay. */
   now(): number;
   /** How fast `now()` runs against real time. 1 for ESPN. Polling intervals are divided by it. */
   speed: number;
-  /** Raw, unvalidated responses. Reject on any failure. */
-  scoreboard(signal?: AbortSignal): Promise<unknown>;
+  /** Raw, unvalidated responses. Reject on any failure. The scoreboard is this week's, or the week asked for. */
+  scoreboard(signal?: AbortSignal, week?: WeekQuery | null): Promise<unknown>;
   summary(eventId: string, signal?: AbortSignal): Promise<unknown>;
 }
 
@@ -45,7 +52,12 @@ export function espnSource(baseUrl: string = ESPN_BASE_URL): LiveSource {
   return {
     now: () => Date.now(),
     speed: 1,
-    scoreboard: (signal) => fetchJson(baseUrl, "/scoreboard", { signal }),
+    scoreboard: (signal, week) => fetchJson(baseUrl, week ? `/scoreboard?${scoreboardQuery(week)}` : "/scoreboard", { signal }),
     summary: (eventId, signal) => fetchJson(baseUrl, `/summary?event=${encodeURIComponent(eventId)}`, { signal }),
   };
+}
+
+/** ESPN's parameters for one week (checked live 2026-12-14: `?dates=2025&seasontype=2&week=1` answers with that week's 16 games). */
+export function scoreboardQuery(w: WeekQuery): string {
+  return `dates=${w.season}&seasontype=${w.seasonType}&week=${w.week}`;
 }

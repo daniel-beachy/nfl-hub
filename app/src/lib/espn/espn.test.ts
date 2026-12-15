@@ -5,7 +5,7 @@ import { LiveFeed } from "./feed.ts";
 import { normalizeScoreboard, normalizeSummary } from "./game.ts";
 import { Poller, type PollerEnv } from "./poller.ts";
 import { parseScoreboard, parseSummary } from "./schemas.ts";
-import { fetchJson, LiveFetchError, type LiveSource } from "./source.ts";
+import { espnSource, fetchJson, LiveFetchError, type LiveSource, type WeekQuery } from "./source.ts";
 
 // Fixtures are real ESPN responses recorded 2026-11-16 with `npm run live-fixture`:
 // a finished game (SF 46, DAL 40), a game not yet started, and that week's scoreboard.
@@ -381,6 +381,56 @@ describe("feed", () => {
     await settle();
     expect(feed.getState()).toMatchObject({ gameId: "401873065", game: { id: "401873065", state: "pre" }, gameHealth: { status: "ok", failures: 0 } });
     feed.stop();
+  });
+});
+
+describe("choosing a week (M2-8)", () => {
+  it("asks ESPN for the week chosen, starts the slate over, and refuses another week's answer", async () => {
+    const f = fakeEnv();
+    const asked: (WeekQuery | null)[] = [];
+    let answer: unknown = load(BOARD);
+    const source: LiveSource = { now: () => 1_000, speed: 1, scoreboard: async (_s, week) => (asked.push(week ?? null), answer), summary: async () => load(FINAL) };
+    const feed = new LiveFeed(source, f.env);
+    feed.setWeek({ season: 2026, seasonType: 2, week: 10 });
+    feed.start();
+    await settle();
+    expect(asked).toEqual([{ season: 2026, seasonType: 2, week: 10 }]);
+    expect(feed.getState()).toMatchObject({ week: { week: 10 }, slate: { season: 2026, week: 10, games: { length: 14 } }, slateHistory: { length: 1 } });
+
+    // Another week: nothing of week 10 stays on screen, and ESPN answering with week 10 is an error.
+    feed.setWeek({ season: 2026, seasonType: 2, week: 9 });
+    expect(feed.getState()).toMatchObject({ slate: null, slateHistory: [], slateHealth: { status: "loading" } });
+    await settle();
+    expect(asked.at(-1)).toEqual({ season: 2026, seasonType: 2, week: 9 });
+    expect(feed.getState()).toMatchObject({ slate: null, slateHealth: { status: "retrying", error: "ESPN answered with a different week" } });
+
+    // An empty week (2020 had no week 18) is just empty.
+    answer = { events: [] };
+    feed.setWeek({ season: 2020, seasonType: 2, week: 18 });
+    await settle();
+    expect(feed.getState()).toMatchObject({ slate: { games: [] }, slateHealth: { status: "ok" } });
+
+    // Back to this week: the plain scoreboard.
+    answer = load(BOARD);
+    feed.setWeek(null);
+    await settle();
+    expect(asked.at(-1)).toBeNull();
+    expect(feed.getState().slate!.games).toHaveLength(14);
+    feed.stop();
+  });
+
+  it("puts the week in ESPN's parameters", async () => {
+    const urls: string[] = [];
+    const fake = (async (url: string) => (urls.push(url), new Response("{}"))) as unknown as typeof fetch;
+    const real = globalThis.fetch;
+    globalThis.fetch = fake;
+    try {
+      await espnSource("http://x").scoreboard(undefined, { season: 2025, seasonType: 3, week: 5 });
+      await espnSource("http://x").scoreboard();
+    } finally {
+      globalThis.fetch = real;
+    }
+    expect(urls).toEqual(["http://x/scoreboard?dates=2025&seasontype=3&week=5", "http://x/scoreboard"]);
   });
 });
 

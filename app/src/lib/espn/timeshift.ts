@@ -136,6 +136,7 @@ export interface SlateGameView extends SlateGame {
 
 export interface SlateView {
   season: number | null;
+  seasonType: number | null;
   week: number | null;
   games: SlateGameView[];
   /** Seconds until the withheld games can be shown; null when none is withheld. */
@@ -155,7 +156,7 @@ export function slateAt(history: Stamped<LiveSlate>[], cutoff: number): SlateVie
     syncing = true;
     return { id: g.id, kickoff: g.kickoff, home: g.home, away: g.away, state: "in", score: null, period: null, clock: null, detail: null, situation: null, syncing: true };
   });
-  return { season: newest.season, week: newest.week, games, syncingSeconds: syncing ? Math.max(1, Math.ceil((history[0]!.at - cutoff) / 1000)) : null };
+  return { season: newest.season, seasonType: newest.seasonType, week: newest.week, games, syncingSeconds: syncing ? Math.max(1, Math.ceil((history[0]!.at - cutoff) / 1000)) : null };
 }
 
 /** For "Sync to my TV": the delay that makes `play` the newest one visible right now. */

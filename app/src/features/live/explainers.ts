@@ -6,7 +6,7 @@ import { EXPLOSIVE, pct, signed, type Analysis, type PlayRow } from "./analysis.
 // looks like, and an example from this game's own plays (the delayed ones the viewer has
 // seen, never later ones).
 
-export type StatId = "epa" | "epaPerPlay" | "success" | "wp" | "wpa" | "explosive" | "passEpa" | "rushEpa" | "playerEpa" | "estimated";
+export type StatId = "epa" | "epaPerPlay" | "success" | "wp" | "wpa" | "explosive" | "passEpa" | "rushEpa" | "playerEpa" | "epaSource";
 
 export interface Explainer {
   title: string;
@@ -80,7 +80,10 @@ export function explain(id: StatId, view: GameView | null, a: Analysis | null): 
       return {
         title: "Win probability",
         what: "The chance each team wins from the current situation: score, time left, down, distance, field position and timeouts.",
-        how: "These are ESPN's own live numbers, published after every play, from its model of thousands of past games. The hub does not compute its own. Before kickoff the hub model's pregame odds are shown instead.",
+        how:
+          a?.wpSource === "nflverse"
+            ? "This finished game shows nflverse's win probability, from the official play-by-play published after the game (nflfastR's model of past games, a play's value after any try). During a game the page shows ESPN's live numbers instead; the two models differ by a few points at times. The hub does not compute its own."
+            : "These are ESPN's own live numbers, published after every play, from its model of thousands of past games. The hub does not compute its own. Before kickoff the hub model's pregame odds are shown instead.",
         good: "It is a probability, not a prediction: a team at 80% still loses one game in five. Watch the swings rather than the level.",
         example: view && first && last ? `${view.home} stood at ${pct(first.wp)} after the first play and ${pct(last.wp)} after ${when(last.row)}.` : null,
       };
@@ -90,7 +93,7 @@ export function explain(id: StatId, view: GameView | null, a: Analysis | null): 
       return {
         title: "Win probability added (WPA)",
         what: "How much one play changed a team's chance of winning. Unlike EPA it cares about the score and the clock, so a 3-yard run can be huge late in a close game and meaningless in a blowout.",
-        how: "Win probability after the play minus win probability after the play before, from ESPN's numbers. The feed shows it for the team that gained.",
+        how: `Win probability after the play minus win probability after the play before, from ${a?.wpSource === "nflverse" ? "nflverse's" : "ESPN's"} numbers. The feed shows it for the team that gained.`,
         good: "Most plays move it by under 2 percentage points. A swing of 10 points or more is one of the game's turning points; these are marked on the chart and listed under “What mattered”.",
         example: big && view ? `Biggest ${sofar}: ${when(big)}, “${short(big.play.text)}” moved ${(big.wpa! > 0 ? view.home : view.away)} ${Math.abs(big.wpa! * 100).toFixed(1)} percentage points.` : null,
       };
@@ -125,17 +128,32 @@ export function explain(id: StatId, view: GameView | null, a: Analysis | null): 
       return {
         title: "Player EPA",
         what: "The EPA of the plays a player was the passer, runner or target on, divided by how many there were: EPA per dropback for passers, per carry for runners, per target for receivers.",
-        how: "Each play is credited from ESPN's play text (“B.Purdy pass short right to G.Kittle”). A target is credited with the whole play, including a bad throw, so per-target EPA mixes the receiver with his quarterback.",
+        how: `${a?.epaSource === "official" ? "Each play is credited to the passer, runner and target nflverse names for it, or, where it has no row for the play, from ESPN's play text" : "Each play is credited from ESPN's play text"} (“B.Purdy pass short right to G.Kittle”). A target is credited with the whole play, including a bad throw, so per-target EPA mixes the receiver with his quarterback.`,
         good: "Small samples swing wildly: a receiver with two targets can be at +3.0. Look at players with ten or more plays.",
         example: null,
       };
-    case "estimated":
+    case "epaSource": {
+      const o = a?.official;
+      if (a?.epaSource === "official" && o) {
+        const rest = o.counted - o.countedOfficial;
+        return {
+          title: "EPA: official (nflverse)",
+          what: "This game is over and nflverse has published its play-by-play, so the EPA here is nflverse's official number (nflfastR's model), the one analysts quote, instead of the estimate worked out live.",
+          how: `nflverse's plays carry no ESPN ids, so each is paired with ESPN's play by quarter, clock and team with the ball, in order. ${o.countedOfficial} of ${o.counted} passes and runs got their official EPA${rest > 0 ? `; the other ${rest} keep the estimate` : ""}.${a.wpSource === "nflverse" ? " Win probability is nflverse's too." : " Win probability stays ESPN's, because too few plays could be paired to draw nflverse's."}`,
+          good: "The official numbers are final. During a game the page estimates EPA in your browser; on 2025 games the estimate's team totals were within 2 points of these about 85% of the time.",
+          example: null,
+        };
+      }
       return {
         title: "Why “estimated”",
         what: "During a game, EPA is worked out in your browser from ESPN's play-by-play and an expected-points table the hub builds from nflverse every day.",
         how: "Checked against nflverse's official EPA on every 2025 game: per play the two agree closely (correlation 0.99), and a team's game total is within 2 points of the official one about 85% of the time.",
-        good: "Good enough to follow a game. The official numbers usually appear the next morning, once nflverse publishes the play-by-play.",
+        good:
+          view?.status === "final"
+            ? "Good enough to follow a game. Once nflverse publishes this game's play-by-play (usually the next morning), the page shows the official numbers instead."
+            : "Good enough to follow a game. Once the game is over and nflverse publishes its play-by-play (usually the next morning), the page shows the official numbers instead.",
         example: null,
       };
+    }
   }
 }

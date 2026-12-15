@@ -25,7 +25,7 @@ function poll(t: number) {
   const box: LiveBox | null = seen ? { teams: [{ team: "SF", stats: [{ name: "playsSeen", label: "plays", value: String(seen) }] }], players: [] } : null;
   const state = game.state;
   const tile: SlateGame = { id: game.id, kickoff: game.kickoff, state, home: game.home, away: game.away, score: game.score, period: null, clock: null, detail: null, situation: null };
-  const slate: LiveSlate = { fetchedAt: 0, season: 2026, week: 10, games: [tile], dropped: 0 };
+  const slate: LiveSlate = { fetchedAt: 0, season: 2026, seasonType: 2, week: 10, games: [tile], dropped: 0 };
   return { game: { ...game, box }, slate };
 }
 

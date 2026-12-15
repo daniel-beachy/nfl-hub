@@ -4,6 +4,7 @@ import { epTableSchema, type EpTable } from "../shared/ep.ts";
 import { seasonForDate, type SourceTier } from "../shared/ids.ts";
 import { modelSeasonSchema, type ModelSeason } from "../shared/model.ts";
 import { nflverseManifestSchema, type NflverseManifest } from "../shared/nflverse.ts";
+import { officialIndexSchema, type OfficialIndex } from "../shared/official.ts";
 import { snapshotSchema, type Snapshot } from "../shared/snapshot.ts";
 import { STATUS_SCHEMA_VERSION, statusSchema, type SourceHealth, type StageHealth, type Status } from "../shared/status.ts";
 import { isMain, parseArgs, readJsonIfExists, REPO_ROOT, writeFileAtomic } from "./lib/files.ts";
@@ -61,6 +62,8 @@ export interface StatusInput {
   model?: ModelSeason;
   /** The live-model stage's EP table, from the derived branch. */
   epTable?: EpTable;
+  /** The live-model stage's official EPA index for the current season, from the derived branch. */
+  official?: OfficialIndex;
 }
 
 /** Days without a rebuild before the current play-by-play counts as stale, in season. */
@@ -79,7 +82,7 @@ function newestPbp(m: NflverseManifest | undefined) {
 
 /** Pure. Issue numbers are filled in afterwards by `syncIssues`. */
 export function computeStatus(input: StatusInput): Status {
-  const { adapters, snapshots, today, now, jobs = {}, previous, nflverse, model, epTable } = input;
+  const { adapters, snapshots, today, now, jobs = {}, previous, nflverse, model, epTable, official } = input;
   const latest = snapshots.at(-1);
   const generatedAt = now.toISOString();
 
@@ -138,6 +141,7 @@ export function computeStatus(input: StatusInput): Status {
     }
     if (id === "live-model" && ok && epTable) {
       detail = `EP table from ${epTable.seasons[0]}-${epTable.seasons[1]} play-by-play (${epTable.plays} plays), built ${epTable.builtAt}`;
+      if (official) detail += `; official EPA for ${official.games.length} games of ${official.season} (pbp updated ${official.pbpUpdatedAt})`;
     }
     const status = !ok ? "error" : stale ? "stale" : "ok";
     return { id, status, lastOk: status === "ok" ? generatedAt : (before?.lastOk ?? null), detail, issue: null };
@@ -317,7 +321,8 @@ export async function runHealth(o: HealthRun): Promise<Status> {
   const nflverse = nflverseManifestSchema.safeParse(readJsonIfExists(join(out, "..", "nflverse/manifest.json"))).data;
   const model = modelSeasonSchema.safeParse(readJsonIfExists(join(out, "..", `model/${seasonForDate(today)}.json`))).data;
   const epTable = epTableSchema.safeParse(readJsonIfExists(join(out, "..", "live/ep-table.json"))).data;
-  const status = computeStatus({ adapters: ADAPTERS, snapshots, today, now, jobs, previous, runUrl: runUrlFrom(env), nflverse, model, epTable });
+  const official = officialIndexSchema.safeParse(readJsonIfExists(join(out, "..", `live/official/${seasonForDate(today)}/index.json`))).data;
+  const status = computeStatus({ adapters: ADAPTERS, snapshots, today, now, jobs, previous, runUrl: runUrlFrom(env), nflverse, model, epTable, official });
 
   const client = o.issues ?? (env.GITHUB_TOKEN && env.GITHUB_REPOSITORY ? githubIssues(env.GITHUB_REPOSITORY, env.GITHUB_TOKEN) : undefined);
   if (o.noIssues || !client) {

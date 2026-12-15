@@ -6,14 +6,14 @@ import { Badge, Card, Notice, PageHeader } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
 import { analyze, playText, type Analysis } from "./analysis.ts";
 import { DelayControls, DelayPanel, useDelayPanel } from "./DelayBar.tsx";
-import { Explain, ExplainProvider } from "./Explain.tsx";
-import { BoxScore, Drives, PlayFeed, TeamCompare } from "./GameTables.tsx";
+import { ExplainProvider } from "./Explain.tsx";
+import { BoxScore, Drives, EpaSourceBadge, PlayFeed, TeamCompare } from "./GameTables.tsx";
 import css from "./Live.module.css";
 import { Retrying, kickoffText, seasonOf, useDocumentTitle } from "./parts.tsx";
 import { WpBar } from "./Slate.tsx";
 import { hubHomeWin } from "./slate.ts";
 import { useDelayed, useFeedState, useLiveFeed } from "./useLive.tsx";
-import { useEpTable, useHubModel } from "./useLiveData.ts";
+import { useEpTable, useHubModel, useOfficial } from "./useLiveData.ts";
 import { WpChart } from "./WpChart.tsx";
 
 // M2-6: one game, play by play (plan 9.1). Every element is drawn from the delayed view
@@ -43,15 +43,21 @@ export function Game() {
   const panel = useDelayPanel();
   const table = useEpTable();
   const model = useHubModel(view ? seasonOf(view.kickoff) : null);
+  // nflverse's official EPA (M2-8), asked for only once the game is final for the viewer,
+  // so neither the file nor the request can get ahead of the delay.
+  const final = view?.status === "final";
+  const official = useOfficial(final ? seasonOf(view.kickoff) : null, final ? view.id : null);
   useEffect(() => {
     feed.openGame(id ?? null);
     return () => feed.openGame(null);
   }, [feed, id]);
 
-  // Analysis is redone only when a new play becomes visible or the table arrives.
+  // Analysis is redone only when a new play becomes visible or a file arrives. A final
+  // game waits for the official file (or its absence) so the numbers do not switch under the reader.
   const lastId = view?.plays.at(-1)?.id;
   const playCount = view?.plays.length ?? 0;
-  const analysis = useMemo(() => (view && table !== undefined ? analyze(view, table) : null), [view?.id, lastId, playCount, table, view?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ready = view && table !== undefined && (!final || official !== undefined);
+  const analysis = useMemo(() => (ready ? analyze(view, table, official ?? null) : null), [view?.id, lastId, playCount, table, official, view?.status, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const title = view ? `${view.away} ${view.score ? `${view.score.away}–${view.score.home}` : "at"} ${view.home}${view.status === "pre" ? "" : ` · ${statusText(view)}`}` : "Game";
   useDocumentTitle(title);
@@ -110,7 +116,9 @@ function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: numbe
       </span>
     </div>
   );
-  const homeWp = last?.homeWp ?? null;
+  // From the analysis when there is one: after a final whistle it may be nflverse's.
+  const homeWp = analysis ? (analysis.wp.at(-1)?.wp ?? null) : (last?.homeWp ?? null);
+  const wpLabel = analysis?.wpSource === "nflverse" ? "Win probability (nflverse)" : "Win probability (ESPN)";
   return (
     <Card flush>
       <div className={css.header} data-testid="score" data-state={view.status} data-last-play={last?.id ?? ""} data-cutoff={Number.isFinite(cutoff) ? Math.floor(cutoff) : ""}>
@@ -124,7 +132,7 @@ function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: numbe
       {s && view.status === "in" && !between(view) && <FieldStrip view={view} />}
       <div className={css.headerFoot}>
         {view.status !== "pre" && homeWp !== null ? (
-          <WpBar home={view.home} away={view.away} homeWp={homeWp} label="Win probability (ESPN)" />
+          <WpBar home={view.home} away={view.away} homeWp={homeWp} label={wpLabel} />
         ) : hub !== null ? (
           <WpBar home={view.home} away={view.away} homeWp={hub} label="Hub model, pregame" />
         ) : null}
@@ -136,11 +144,7 @@ function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: numbe
         )}
         <div className={css.headerBadges}>
           {view.box.state === "syncing" && <Badge tone="warn">box score syncing, {view.box.seconds} s</Badge>}
-          {analysis?.hasEpa && view.status !== "pre" && (
-            <Badge>
-              <Explain stat="estimated">EPA estimated</Explain>
-            </Badge>
-          )}
+          {analysis?.hasEpa && view.status !== "pre" && <EpaSourceBadge analysis={analysis} />}
           {hub !== null && view.status !== "pre" && (
             <span className={css.meta}>
               Hub pregame: {hub >= 0.5 ? view.home : view.away} {Math.round(Math.max(hub, 1 - hub) * 100)}%

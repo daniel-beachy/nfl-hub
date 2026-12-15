@@ -160,7 +160,7 @@ A source appears under a metric only if it has at least one value, so the app sh
 
 If `health.ts` itself crashes, it writes a minimal file instead: `overall: "down"`, `sources: []`, one stage `{ "id": "health", "status": "error", "detail": "health.ts crashed: ..." }`, empty `dataFreshness`. The job fails and the file is still published, so the site never keeps showing an old `ok`.
 
-Stages are the workflow's jobs (`capture`, `nflverse`, `model`, `compile`), plus `live-model`, the EP table step inside the `nflverse` job: a job reports such a step as an output named `stage-<id>` holding the step's outcome (`jobsFromNeeds` in `pipeline/health.ts`). The step never fails its job, so a broken EP table shows only as its own stage.
+Stages are the workflow's jobs (`capture`, `nflverse`, `model`, `compile`), plus `live-model`, the EP table and official EPA steps inside the `nflverse` job: a job reports such steps as an output named `stage-<id>` holding their outcome (`jobsFromNeeds` in `pipeline/health.ts`; for `live-model`, the EP table's outcome if it did not succeed, else official EPA's). The steps never fail their job, so a broken EP table or official EPA run shows only as its own stage. Its `detail` names the EP table's seasons and, when the current season has official files, how many games and which play-by-play they came from (section 9).
 
 The `nflverse` stage's `detail` names the newest play-by-play file and when nflverse last rebuilt it, from the manifest below. From September 15 to February 15, if the current season's play-by-play has not been rebuilt for more than 3 days, the stage is `stale` (the job ran, the data stopped): `overall` becomes `degraded` (a stage `error` makes it `down`) and a `pipeline-broken` issue opens.
 
@@ -262,3 +262,32 @@ Rules:
 - **Score values (`scores`).** What nflverse counts each score as: the points minus what the other team is then expected to score from the kickoff (or free kick) that follows, so it moves when kickoff rules change (a touchdown was 6.04 until 2023, 5.84 in 2024, 5.80 in 2025). Measured as the median of `ep + epa` over the last season's offensive touchdowns on passes and runs and its made field goals, each split by `late`, and over its safeties. `estimateEpa` reads them with `scoreValues`: a defensive touchdown is the touchdown value with the sign turned. Optional so a table built before 2026-12-07 still reads; without it the estimator falls back to plain points (7, 3 and -2, `PLAIN_POINTS`). Readers that predate the field ignore it. Ranges in the schema: touchdown 5 to 7, field goal 1 to 3, safety -5 to -2.
 - **Checks before writing.** The schema (every value between -4 and 7, score values in their ranges); 1st and goal at the opponent's 1 is over 5.0 (nflverse's raw mean there is 5.44); 1st and 10 at one's own 1 is negative; 1st and 10 beats 4th and 10 at 20, 50 and 75 yards to go; at least 100,000 plays; score values present, from the table's last season, resting on at least 500 touchdowns, 300 field goals and 3 safeties, and a score late in a half worth at least as much as early. Any failure keeps the previous table and marks the `live-model` stage `error`.
 - Rebuilt on every run (about 4 seconds a season from the cache). It changes only when nflverse rebuilds an old season's file or a new season begins.
+
+## 9. Official EPA per game (post-game mode)
+
+`data/live/official/{season}/{espnEventId}.json`, one per finished game since 2020, schema `officialGameSchema` in `shared/official.ts`, built by `pipeline/live-model/official.ts` (`npm run official-epa`) in the daily workflow's `nflverse` job and reported in the `live-model` stage. The game page loads a game's file once the game is final for the viewer (never before, so it cannot get ahead of the spoiler delay) and uses nflverse's EPA, and usually its win probability, in place of the live estimate (plan 9.1). About 8 KB a game, 2.5 MB a season.
+
+```jsonc
+{
+  "schemaVersion": 1, "season": 2025, "week": 1,
+  "gameId": "2025_01_ARI_NO",            // nflverse's game id
+  "espnId": "401772718",                 // the `espn` column of nflverse games.parquet
+  "home": "NO", "away": "ARI",
+  "pbpUpdatedAt": "2026-11-28T19:12:15Z",// the play-by-play file it came from
+  "plays": [                             // in play order; one tuple per row:
+    // [qtr, clock, offense, down, yards to the end zone, epa, home win probability after, passer, rusher, receiver]
+    [1, "15:00", "NO", null, null, null, 0.566, null, null, null],   // a kickoff: under the kicking team, win probability only
+    [1, "14:56", "ARI", 1, 78, -0.197, 0.58, null, "J.Conner", null],
+    [1, "14:18", "ARI", 2, 75, 0.903, 0.545, "K.Murray", null, "T.McBride"]
+  ]
+}
+```
+
+And one `data/live/official/{season}/index.json` per season (`officialIndexSchema`): `pbpUpdatedAt`, `buildVersion`, `builtAt`, `games` (the ESPN ids with a file) and `noEspnId` (nflverse games with no ESPN id, so no file).
+
+- **Source.** nflverse `play_by_play_{season}.parquet`, all season types, joined to `games.parquet` on `game_id` for the ESPN id. Only games final in `games.parquet` get a file.
+- **Rows kept.** Passes, runs, punts, field goals, penalties with no play, kneels and spikes, and kickoffs: the plays ESPN lists with a state. Timeouts, period markers and tries are left out. `clock` is printed as ESPN prints it (`9:28`, not `09:28`). `epa` and the win probability (`home_wp_post`) are nflverse's, rounded to 3 decimals; names are nflverse's (`passer_player_name`, `rusher_player_name`, `receiver_player_name`, "K.Murray").
+- **Two rows changed to fit ESPN.** A kickoff is listed under the kicking team (nflverse lists it under the receiving team; ESPN under the kicker) with no down, spot or EPA: it is there for its win probability, so a return's swing lands on the kickoff. A try's win probability goes to the touchdown before it, because ESPN folds the try into the touchdown play and its win probability is after the try.
+- **Checks before writing.** Every file passes the schema (teams are our ids, win probability 0 to 1, at least one play); a game with fewer than 80 rows is taken as unfinished and skipped; a season where under 90% of the play-by-play's games can be built fails as a whole. A failed season keeps its previous files.
+- **Rebuilt** only when nflverse rebuilt that season's play-by-play (the index's `pbpUpdatedAt` differs) or `BUILD_VERSION` in `official.ts` changes, so a normal run reads only the current season. Files of games that disappear are not deleted.
+- **Matching in the app.** nflverse has no ESPN play ids. `matchOfficial` (`shared/official.ts`) pairs ESPN's plays with the rows in order: the best-scoring common subsequence on quarter, clock within 30 s and offense, with down and spot as tie-breakers, skipping what either side lacks. On the four real ESPN games in the fixtures every row is paired. Plays left unpaired keep the estimate; nflverse's win probability is used only when at least 90% of the plays that can be paired were, and then for every play (a play with no row has none), so the chart never mixes two models.

@@ -1,5 +1,6 @@
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { getTeam, type TeamId } from "../../../../shared/teams.ts";
+import type { WeekQuery } from "../../lib/espn/source.ts";
 import type { SlateGameView } from "../../lib/espn/timeshift.ts";
 import { usePrefs } from "../../lib/prefs.ts";
 import { Badge, Notice, PageHeader } from "../../ui/primitives.tsx";
@@ -7,8 +8,8 @@ import { useTeamColors } from "../../ui/theme.ts";
 import { DelayControls, DelayPanel, useDelayPanel } from "./DelayBar.tsx";
 import css from "./Live.module.css";
 import { Retrying, kickoffText, seasonOf, useDocumentTitle } from "./parts.tsx";
-import { groupSlate, hubHomeWin } from "./slate.ts";
-import { useDelayed, useFeedState } from "./useLive.tsx";
+import { FIRST_SEASON, groupSlate, hubHomeWin, weekKey, weekLabel, weekOptions } from "./slate.ts";
+import { currentSeason, useChosenWeek, useDelayed, useFeedState, useIsReplay } from "./useLive.tsx";
 import { useHubModel } from "./useLiveData.ts";
 
 // M2-5: every game this week, grouped live, upcoming, final, the favorite team's game
@@ -19,9 +20,13 @@ export function Slate() {
   const { slate, cutoff } = useDelayed();
   const { favoriteTeam } = usePrefs();
   const panel = useDelayPanel();
+  const chosen = useChosenWeek();
+  const replay = useIsReplay();
   const season = slate?.season ?? (slate?.games[0] ? seasonOf(slate.games[0].kickoff) : null);
   const model = useHubModel(season);
-  useDocumentTitle("Live");
+  const label = chosen ? weekLabel(chosen) : slate ? (weekLabel(slate) ?? (slate.week ? `Week ${slate.week}` : null)) : null;
+  const title = chosen ? `${chosen.season} · ${label}` : label ? `Live · ${label}` : "Live";
+  useDocumentTitle(chosen ? `Live · ${chosen.season} ${label}` : "Live");
   const groups = slate ? groupSlate(slate, favoriteTeam) : null;
   const section = (title: string, games: SlateGameView[], id: string) =>
     games.length > 0 && (
@@ -37,15 +42,19 @@ export function Slate() {
 
   return (
     <>
-      <PageHeader title={slate?.week ? `Live · Week ${slate.week}` : "Live"} note="Tap a game to follow it play by play. Everything here waits for the delay you set, so nothing gets ahead of your TV.">
+      <PageHeader
+        title={title}
+        note={chosen ? "Tap a finished game to go over it play by play, with nflverse's official EPA once it is published (usually the morning after)." : "Tap a game to follow it play by play. Everything here waits for the delay you set, so nothing gets ahead of your TV."}
+      >
         <DelayControls open={panel.open} onToggle={panel.toggle} />
       </PageHeader>
       <div className={css.stack} data-testid="slate" data-cutoff={Number.isFinite(cutoff) ? Math.floor(cutoff) : ""}>
+        {!replay && <WeekPicker chosen={chosen} slate={slate} />}
         {panel.open && <DelayPanel onDone={panel.close} />}
         <Retrying health={slateHealth} />
         {!slate && slateHealth.status === "loading" && <Notice title="Loading games" />}
         {!slate && slateHealth.status === "retrying" && !slateHealth.lastOkAt && <Notice title="ESPN not responding" tone="warn">{slateHealth.error}</Notice>}
-        {slate && slate.games.length === 0 && <Notice title="No games this week">ESPN lists no games right now. Check back closer to kickoff.</Notice>}
+        {slate && slate.games.length === 0 && <Notice title="No games this week">{chosen ? "ESPN lists no games for this week." : "ESPN lists no games right now. Check back closer to kickoff."}</Notice>}
         {slate?.syncingSeconds != null && (
           <Notice title={`Syncing · ${slate.syncingSeconds} s left`}>Games in progress appear once the page has scores from as far back as your delay.</Notice>
         )}
@@ -59,6 +68,72 @@ export function Slate() {
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * Season and week (M2-8): any week since 2020, to find a finished game. The choice lives
+ * in the address, so links into a game and back keep it; "This week" clears it.
+ */
+function WeekPicker({ chosen, slate }: { chosen: WeekQuery | null; slate: { season: number | null; seasonType: number | null; week: number | null } | null }) {
+  const [, setParams] = useSearchParams();
+  const latest = currentSeason();
+  const season = chosen?.season ?? slate?.season ?? latest;
+  const key = weekKey(chosen ?? slate) ?? "";
+  const options = weekOptions(season);
+  const choose = (q: WeekQuery) =>
+    setParams((p) => {
+      p.set("season", String(q.season));
+      p.set("week", weekKey(q)!);
+      return p;
+    });
+  const seasons = Array.from({ length: latest - FIRST_SEASON + 1 }, (_, i) => latest - i);
+  return (
+    <div className={css.weekPicker} data-testid="week-picker">
+      <label className={css.select}>
+        <span>Season</span>
+        <select
+          value={season}
+          onChange={(e) => {
+            const s = Number(e.target.value);
+            const next = weekOptions(s);
+            choose((next.find((o) => o.key === key) ?? next[0]!).query);
+          }}
+        >
+          {seasons.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={css.select}>
+        <span>Week</span>
+        <select value={key} onChange={(e) => choose(options.find((o) => o.key === e.target.value)!.query)}>
+          {key === "" && <option value="">–</option>}
+          {options.map((o) => (
+            <option key={o.key} value={o.key}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {chosen && (
+        <button
+          type="button"
+          className={css.thisWeek}
+          onClick={() =>
+            setParams((p) => {
+              p.delete("season");
+              p.delete("week");
+              return p;
+            })
+          }
+        >
+          This week
+        </button>
+      )}
+    </div>
   );
 }
 

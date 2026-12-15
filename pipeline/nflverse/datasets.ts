@@ -32,7 +32,8 @@ export const DATASETS: Record<DatasetId, Dataset> = {
       down ydstogo yardline_100 half_seconds_remaining game_seconds_remaining
       play_type pass rush qb_dropback qb_scramble sack yards_gained
       epa ep wp wpa success cpoe air_yards yards_after_catch complete_pass interception touchdown
-      pass_location run_location run_gap passer_player_id rusher_player_id receiver_player_id`),
+      pass_location run_location run_gap passer_player_id rusher_player_id receiver_player_id
+      qtr time home_wp_post two_point_attempt passer_player_name rusher_player_name receiver_player_name`),
   },
   // The weekly file. The old `player_stats` release is dead (last updated 2025-05).
   stats_player: {

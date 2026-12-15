@@ -48,7 +48,7 @@ export function PlayFeed({ view, analysis }: { view: GameView; analysis: Analysi
         <span>{filter === "big" ? "Newest first · scores, turnovers, explosive plays and swings of 5% or more" : "Newest first"}</span>
         {analysis.hasEpa && (
           <span>
-            <Explain stat="epa">EPA</Explain> (est.) · <Explain stat="wpa">win prob. change</Explain>
+            <Explain stat="epa">EPA</Explain> ({analysis.epaSource === "official" ? "official" : "est."}) · <Explain stat="wpa">win prob. change</Explain>
           </span>
         )}
       </div>
@@ -73,7 +73,7 @@ export function PlayFeed({ view, analysis }: { view: GameView; analysis: Analysi
               </div>
               <div className={css.playNums}>
                 {r.epa !== null && (
-                  <span className={css.epa} data-tone={r.epa >= 0.5 ? "ok" : r.epa <= -0.5 ? "bad" : undefined} title="Estimated EPA">
+                  <span className={css.epa} data-tone={r.epa >= 0.5 ? "ok" : r.epa <= -0.5 ? "bad" : undefined} data-epa={r.epa.toFixed(3)} title={r.official?.epa != null ? "Official EPA (nflverse)" : "Estimated EPA"}>
                     {signed(r.epa, 1)}
                   </span>
                 )}
@@ -160,11 +160,23 @@ const ROWS: CompareRow[] = [
   { label: "Plays", value: (t) => t.plays, format: (v) => String(v), better: 0 },
 ];
 
+/** Which EPA the page shows; tapping it says why (plan 9.1: "a small label says which is shown"). */
+export function EpaSourceBadge({ analysis }: { analysis: Analysis }) {
+  const official = analysis.epaSource === "official";
+  return (
+    <Badge>
+      <span data-testid="epa-source" data-source={analysis.epaSource}>
+        <Explain stat="epaSource">{official ? "EPA official (nflverse)" : "EPA estimated"}</Explain>
+      </span>
+    </Badge>
+  );
+}
+
 export function TeamCompare({ view, analysis, epaMissing }: { view: GameView; analysis: Analysis; epaMissing: boolean }) {
   const { colorOf } = useTeamColors();
   const { away, home } = analysis.teams;
   return (
-    <Card title="Team comparison" actions={analysis.hasEpa && <Badge><Explain stat="estimated">EPA estimated</Explain></Badge>} flush>
+    <Card title="Team comparison" actions={analysis.hasEpa && <EpaSourceBadge analysis={analysis} />} flush>
       <table className={css.compare} data-testid="compare">
         <thead>
           <tr>
@@ -234,7 +246,15 @@ export function BoxScore({ view, analysis }: { view: GameView; analysis: Analysi
           <>
             {epa && (
               <p className={`${css.meta} ${css.panelNote}`}>
-                <Explain stat="playerEpa">EPA columns</Explain> are estimated from the plays shown and credited from ESPN's play text.
+                {analysis.epaSource === "official" ? (
+                  <>
+                    <Explain stat="playerEpa">EPA columns</Explain> are nflverse's official EPA, credited to the players nflverse names.
+                  </>
+                ) : (
+                  <>
+                    <Explain stat="playerEpa">EPA columns</Explain> are estimated from the plays shown and credited from ESPN's play text.
+                  </>
+                )}
               </p>
             )}
             {main.map((g) => (

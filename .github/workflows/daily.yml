@@ -79,10 +79,11 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The EP table step is its own stage in status.json (`live-model`); health.ts reads
+    # The EP table and official EPA steps are one stage in status.json (`live-model`):
+    # the EP table's outcome if it did not succeed, else official EPA's. health.ts reads
     # outputs named stage-<id> as stages.
     outputs:
-      stage-live-model: ${{ steps.ep_table.outcome }}
+      stage-live-model: ${{ steps.ep_table.outcome != 'success' && steps.ep_table.outcome || steps.official_epa.outcome }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -115,6 +116,15 @@ jobs:
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         continue-on-error: true
         run: npm run ep-table
+      # Official nflverse EPA for finished games (pipeline/live-model/official.ts, plan 9.1)
+      # into derived/live/official/{season}/{espnEventId}.json, which the game page uses
+      # in place of its estimate. Only seasons whose play-by-play nflverse rebuilt are
+      # redone (the first run builds 2020 on, about 16 MB). Like the EP table it never
+      # fails the job, and a season that fails keeps its previous files.
+      - id: official_epa
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        continue-on-error: true
+        run: npm run official-epa
       - name: Keep the downloaded files for the next run
         if: always() && hashFiles('cache/nflverse/**/*.parquet.json') != ''
         uses: actions/cache/save@v6

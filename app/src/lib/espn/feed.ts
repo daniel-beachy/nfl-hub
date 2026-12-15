@@ -1,7 +1,7 @@
 import { normalizeScoreboard, normalizeSummary, type LiveBox, type LiveGame, type LiveSlate } from "./game.ts";
 import { browserEnv, Poller, type PollerEnv } from "./poller.ts";
 import { parseScoreboard, parseSummary } from "./schemas.ts";
-import type { LiveSource } from "./source.ts";
+import type { LiveSource, WeekQuery } from "./source.ts";
 import { remember, type Stamped } from "./timeshift.ts";
 
 // The live data client (plan 9.2). It polls the scoreboard always and one game's summary
@@ -26,6 +26,8 @@ export interface Health {
  * views that timeshift.ts makes from this state (plan 9.3).
  */
 export interface FeedState {
+  /** The week the slate shows: null for ESPN's current week. */
+  week: WeekQuery | null;
   slate: LiveSlate | null;
   /** Recent scoreboards, oldest first, for the delayed slate. */
   slateHistory: Stamped<LiveSlate>[];
@@ -45,7 +47,7 @@ function failed(h: Health, err: unknown): Health {
 
 export class LiveFeed {
   readonly source: LiveSource;
-  private state: FeedState = { slate: null, slateHistory: [], slateHealth: FRESH, gameId: null, game: null, boxHistory: [], gameHealth: FRESH };
+  private state: FeedState = { week: null, slate: null, slateHistory: [], slateHealth: FRESH, gameId: null, game: null, boxHistory: [], gameHealth: FRESH };
   private listeners = new Set<() => void>();
   private slatePoller: Poller;
   private gamePoller: Poller;
@@ -74,6 +76,17 @@ export class LiveFeed {
     this.slatePoller.stop();
     this.gamePoller.stop();
     this.gameAbort?.abort();
+  }
+
+  /**
+   * Choose the week the scoreboard shows (a past week, to find a finished game), or null
+   * for ESPN's current week. The slate starts over: a copy of another week is never shown.
+   */
+  setWeek(week: WeekQuery | null): void {
+    const same = (a: WeekQuery | null, b: WeekQuery | null) => a === b || (!!a && !!b && a.season === b.season && a.seasonType === b.seasonType && a.week === b.week);
+    if (same(week, this.state.week)) return;
+    this.set({ week, slate: null, slateHistory: [], slateHealth: FRESH });
+    this.slatePoller.runNow();
   }
 
   /** Choose the game whose summary is polled, or null for none. */
@@ -112,15 +125,23 @@ export class LiveFeed {
   }
 
   private async fetchSlate(): Promise<void> {
+    const week = this.state.week;
     try {
-      const raw = await this.source.scoreboard();
+      const raw = await this.source.scoreboard(undefined, week);
+      // The reader chose another week while this was in flight: not news, and not a failure.
+      if (week !== this.state.week) return;
       const parsed = parseScoreboard(raw);
       if (!parsed.ok) throw new Error(`Unexpected scoreboard (${parsed.error})`);
       const slate = normalizeScoreboard(parsed.value, this.source.now(), parsed.dropped);
+      // A week asked for must be the week answered (an empty answer has no week, and is just empty).
+      if (week && slate.games.length > 0 && (slate.season !== week.season || slate.week !== week.week || (slate.seasonType !== null && slate.seasonType !== week.seasonType))) {
+        throw new Error("ESPN answered with a different week");
+      }
       // A scoreboard that lost every game it had a moment ago is a bad answer, not news.
       if (slate.games.length === 0 && slate.dropped > 0) throw new Error("Unexpected scoreboard (no readable games)");
       this.set({ slate, slateHistory: remember(this.state.slateHistory, slate.fetchedAt, { ...slate, fetchedAt: 0 }), slateHealth: { status: "ok", lastOkAt: slate.fetchedAt, failures: 0, error: null } });
     } catch (err) {
+      if (week !== this.state.week) return;
       this.set({ slateHealth: failed(this.state.slateHealth, err) });
       throw err;
     }

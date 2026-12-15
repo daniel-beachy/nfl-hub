@@ -1,5 +1,6 @@
 import { classify, estimateEpa, type PlayEpa, type PlayKind } from "../../../../shared/epa.ts";
 import type { EpTable } from "../../../../shared/ep.ts";
+import { matchable, matchOfficial, readRow, type OfficialGame, type OfficialPlay } from "../../../../shared/official.ts";
 import type { TeamId } from "../../../../shared/teams.ts";
 import type { BoxPlayerGroup, LivePlay } from "../../lib/espn/game.ts";
 import type { DriveView, GameView } from "../../lib/espn/timeshift.ts";
@@ -16,8 +17,12 @@ export interface PlayRow {
   kind: PlayKind;
   /** The team with the ball at the snap. */
   offense: TeamId | null;
-  /** Estimated EPA (null without an EP table, or for plays with no EPA). */
+  /** EPA: nflverse's official value where the play was matched to its row, else the estimate (null without either, or for plays with no EPA). */
   epa: number | null;
+  /** The play's nflverse row, when an official file was used and the play matched one. */
+  official: OfficialPlay | null;
+  /** Home win probability after the play, from `Analysis.wpSource`. */
+  homeWp: number | null;
   /** A pass or a rush: the plays efficiency is measured on. */
   counts: boolean;
   success: boolean | null;
@@ -54,10 +59,25 @@ export interface DriveRow {
   snaps: number;
 }
 
+/** How much of a game the official file covered. */
+export interface OfficialCoverage {
+  /** ESPN plays that can have an nflverse row (snaps, penalties, kickoffs), and how many found one. */
+  matchable: number;
+  matched: number;
+  /** Passes and rushes, and how many carry official EPA. */
+  counted: number;
+  countedOfficial: number;
+}
+
 export interface Analysis {
   rows: PlayRow[];
-  /** Whether EPA was estimated (an EP table was available). */
+  /** Whether there is EPA at all: an EP table to estimate it, or an official file. */
   hasEpa: boolean;
+  /** "official" once nflverse's file is used (plays it could not match keep the estimate). */
+  epaSource: "estimated" | "official";
+  /** Whose win probability `homeWp` and the chart show. */
+  wpSource: "espn" | "nflverse";
+  official: OfficialCoverage | null;
   teams: { home: TeamSummary; away: TeamSummary };
   drives: DriveRow[];
   /** The plays that moved win probability most, biggest first. */
@@ -152,42 +172,67 @@ function driveRow(drive: DriveView, home: TeamId): DriveRow {
   return { drive, from: spot(first?.start.yardsToEndzone ?? null), to, snaps: snaps.length };
 }
 
-export function analyze(view: GameView, table: EpTable | null): Analysis {
+/** Below this share of matchable plays matched, ESPN's win probability is kept: a chart mixing two models would mislead. */
+export const NFLVERSE_WP_MIN_SHARE = 0.9;
+
+/**
+ * Everything the game page shows, from the delayed view. `official` (nflverse's file for
+ * the game) is used only when the game is final for the viewer, so it can reveal nothing
+ * the viewer has not seen: matched plays take its EPA, and, when nearly every play
+ * matched, its win probability (plays without a row then have none, rather than ESPN's).
+ */
+export function analyze(view: GameView, table: EpTable | null, official: OfficialGame | null = null): Analysis {
   const plays = view.plays;
   const epas: (PlayEpa | null)[] = table ? estimateEpa(plays, view.home, table) : plays.map(() => null);
   const ot = overtimeLength(plays);
+  const use = official && view.status === "final" && official.home === view.home && official.away === view.away ? official : null;
+  const officialRows = use ? use.plays.map(readRow) : [];
+  const match = use ? matchOfficial(plays, officialRows) : plays.map(() => -1);
+  const canMatch = use ? plays.filter((p) => matchable(p)).length : 0;
+  const matched = match.filter((m) => m >= 0).length;
+  const wpSource = use && canMatch > 0 && matched / canMatch >= NFLVERSE_WP_MIN_SHARE ? "nflverse" : "espn";
   let prevWp: number | null = null;
   const rows: PlayRow[] = plays.map((play, i) => {
     const e = epas[i];
+    const o = match[i]! >= 0 ? officialRows[match[i]!]! : null;
     const kind = e?.kind ?? classify(play);
     const counts = kind === "pass" || kind === "rush";
-    const wpa = play.homeWp !== null && prevWp !== null ? play.homeWp - prevWp : null;
-    if (play.homeWp !== null) prevWp = play.homeWp;
+    const homeWp = wpSource === "nflverse" ? (o?.homeWp ?? null) : play.homeWp;
+    const wpa = homeWp !== null && prevWp !== null ? homeWp - prevWp : null;
+    if (homeWp !== null) prevWp = homeWp;
     const yards = play.yards ?? 0;
+    const officialEpa = o && o.epa !== null && kind !== "none" ? o.epa : null;
+    const epa = officialEpa ?? e?.epa ?? null;
     return {
       play,
       kind,
       offense: play.start.team,
-      epa: e?.epa ?? null,
+      epa,
+      official: o,
+      homeWp,
       counts,
-      success: e?.success ?? null,
+      success: officialEpa !== null ? (counts ? officialEpa > 0 : null) : (e?.success ?? null),
       explosive: (kind === "pass" && yards >= EXPLOSIVE.pass) || (kind === "rush" && yards >= EXPLOSIVE.rush),
       wpa,
       elapsed: elapsedAt(play.period, play.clock, ot),
     };
   });
-  const hasEpa = table !== null;
+  const countedRows = rows.filter((r) => r.counts);
+  const hasEpa = table !== null || use !== null;
   const lastPeriod = plays.at(-1)?.period ?? 1;
   return {
     rows,
     hasEpa,
+    epaSource: use ? "official" : "estimated",
+    wpSource,
+    official: use ? { matchable: canMatch, matched, counted: countedRows.length, countedOfficial: countedRows.filter((r) => r.official?.epa != null).length } : null,
     teams: { home: summarize(view.home, rows, view.home, hasEpa), away: summarize(view.away, rows, view.home, hasEpa) },
     drives: view.drives.map((d) => driveRow(d, view.home)),
     swings: rows
       .filter((r) => r.wpa !== null && Math.abs(r.wpa) >= 0.005)
       .sort((a, b) => Math.abs(b.wpa!) - Math.abs(a.wpa!))
       .slice(0, 5),
-    wp: rows.filter((r) => r.play.homeWp !== null).map((r) => ({ elapsed: r.elapsed, wp: r.play.homeWp!, row: r })),
+    wp: rows.filter((r) => r.homeWp !== null).map((r) => ({ elapsed: r.elapsed, wp: r.homeWp!, row: r })),
     length: lastPeriod <= 4 ? 3600 : 3600 + (lastPeriod - 4) * ot,
     periods: Math.max(4, lastPeriod),
     ot,
@@ -199,7 +244,8 @@ export function analyze(view: GameView, table: EpTable | null): Analysis {
 // credited with a play when his short name is in its text in the right place: the passer
 // before "pass", "sacked" or "scrambles", the target after the passer on a pass, the
 // runner first on a run. Only the offense's own players are searched, so defenders named
-// in the text are never credited.
+// in the text are never credited. Once nflverse's file is used, its own passer, rusher
+// and receiver names come first (`sameName`), and the text is the fallback.
 
 export interface PlayerEpa {
   dropbacks: number;
@@ -236,6 +282,22 @@ function find(text: string, names: readonly string[]): number {
 /** Strips what is not the play itself: formation notes and "X reported in as eligible." */
 const cleanText = (text: string) => text.replace(/\([^)]*\)/g, " ").replace(/[A-Z][\w.'-]* reported in as eligible\.?/g, " ");
 
+/**
+ * Whether nflverse's short name ("K.Murray", "Mi.Wilson", "A.St. Brown") is this box
+ * score player ("Kyler Murray", "Michael Wilson", "Amon-Ra St. Brown"): the part before
+ * the dot starts his first name, the rest is his last name, suffix aside.
+ */
+export function sameName(short: string, displayName: string): boolean {
+  const dot = short.indexOf(".");
+  if (dot < 1) return false;
+  const lead = short.slice(0, dot).toLowerCase();
+  const strip = (s: string) => s.replace(/\s+(Jr\.?|Sr\.?|II|III|IV|V)$/i, "").trim().toLowerCase();
+  const last = strip(short.slice(dot + 1));
+  const parts = displayName.trim().split(/\s+/);
+  if (parts.length < 2) return false;
+  return parts[0]!.toLowerCase().startsWith(lead) && strip(parts.slice(1).join(" ")) === last;
+}
+
 export function playerEpa(rows: readonly PlayRow[], groups: readonly BoxPlayerGroup[]): Map<string, PlayerEpa> {
   const out = new Map<string, PlayerEpa>();
   const get = (id: string) => {
@@ -243,39 +305,51 @@ export function playerEpa(rows: readonly PlayRow[], groups: readonly BoxPlayerGr
     if (!p) out.set(id, (p = { dropbacks: 0, dropbackEpa: 0, targets: 0, targetEpa: 0, carries: 0, carryEpa: 0 }));
     return p;
   };
-  const roster = (team: TeamId, group: string) => groups.filter((g) => g.team === team && g.name === group).flatMap((g) => g.players.map((pl) => ({ id: pl.id, names: shortNames(pl.name) })));
+  const roster = (team: TeamId, group: string) => groups.filter((g) => g.team === team && g.name === group).flatMap((g) => g.players.map((pl) => ({ id: pl.id, name: pl.name, names: shortNames(pl.name) })));
+  /** The box score player nflverse names, when exactly one fits. */
+  const named = (team: TeamId, group: string, short: string | null | undefined) => {
+    if (!short) return undefined;
+    const fits = roster(team, group).filter((p) => sameName(short, p.name));
+    return fits.length === 1 ? fits[0] : undefined;
+  };
   for (const r of rows) {
     if (!r.counts || r.epa === null || !r.offense) continue;
     const text = cleanText(r.play.text);
+    // nflverse's own credit when the play has its row (a scramble's runner is the passer), else ESPN's play text.
+    const o = r.official;
     if (r.kind === "pass") {
       const passers = roster(r.offense, "passing")
         .map((p) => ({ ...p, at: find(text, p.names) }))
         .filter((p) => p.at !== -1)
         .sort((a, b) => a.at - b.at);
-      const passer = passers[0];
+      const fromText = passers[0];
+      const passer = named(r.offense, "passing", o?.passer ?? o?.rusher) ?? fromText;
       if (passer) {
         const s = get(passer.id);
         s.dropbacks++;
         s.dropbackEpa += r.epa;
       }
-      if (passer && /\bpass\b/.test(text) && !/\bsacked\b|\bscrambles\b/.test(text)) {
-        const after = text.slice(passer.at + 1);
-        const target = roster(r.offense, "receiving")
-          .filter((p) => p.id !== passer.id)
+      let target = o?.receiver ? named(r.offense, "receiving", o.receiver) : undefined;
+      if (!target && fromText && /\bpass\b/.test(text) && !/\bsacked\b|\bscrambles\b/.test(text)) {
+        const after = text.slice(fromText.at + 1);
+        target = roster(r.offense, "receiving")
+          .filter((p) => p.id !== fromText.id)
           .map((p) => ({ ...p, at: find(after, p.names) }))
           .filter((p) => p.at !== -1)
           .sort((a, b) => a.at - b.at)[0];
-        if (target) {
-          const s = get(target.id);
-          s.targets++;
-          s.targetEpa += r.epa;
-        }
+      }
+      if (target) {
+        const s = get(target.id);
+        s.targets++;
+        s.targetEpa += r.epa;
       }
     } else {
-      const runner = roster(r.offense, "rushing")
-        .map((p) => ({ ...p, at: find(text, p.names) }))
-        .filter((p) => p.at !== -1)
-        .sort((a, b) => a.at - b.at)[0];
+      const runner =
+        named(r.offense, "rushing", o?.rusher) ??
+        roster(r.offense, "rushing")
+          .map((p) => ({ ...p, at: find(text, p.names) }))
+          .filter((p) => p.at !== -1)
+          .sort((a, b) => a.at - b.at)[0];
       if (runner) {
         const s = get(runner.id);
         s.carries++;

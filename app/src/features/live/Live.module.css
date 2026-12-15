@@ -683,3 +683,48 @@
     min-height: var(--tap);
   }
 }
+
+/* Season and week choice on the slate (M2-8). */
+.weekPicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.select {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.select select {
+  height: 2.25rem;
+  padding: 0 var(--space-3);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.select select:hover {
+  border-color: var(--border-strong);
+}
+.thisWeek {
+  height: 2.25rem;
+  padding: 0 var(--space-3);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+@media (pointer: coarse) {
+  .select select,
+  .thisWeek {
+    height: 2.75rem;
+  }
+}

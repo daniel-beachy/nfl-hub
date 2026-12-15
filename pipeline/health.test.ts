@@ -263,5 +263,12 @@ describe("live-model stage (a step inside the nflverse job)", () => {
     }).stages.find((s) => s.id === "live-model")!;
     expect(run("success")).toMatchObject({ status: "ok", detail: "EP table from 2016-2025 play-by-play (407152 plays), built 2026-12-05T08:10:00.000Z" });
     expect(run("failure").status).toBe("error");
+    // With official EPA files (M2-8), the stage says how many games of the season have one.
+    const official = { schemaVersion: 1 as const, season: 2026, buildVersion: 1, pbpUpdatedAt: "2026-12-14T19:00:00Z", builtAt: "x", games: ["1", "2", "3"], noEspnId: [] };
+    const withOfficial = computeStatus({
+      adapters, snapshots: [snap(15, { "espn-fpi": ok, polymarket: ok, bovada: ok })], today: day(15), now: new Date(`${day(15)}T09:00:00Z`),
+      jobs: { capture: "success", nflverse: "success", "live-model": "success" }, epTable, official,
+    }).stages.find((s) => s.id === "live-model")!;
+    expect(withOfficial.detail).toMatch(/; official EPA for 3 games of 2026 \(pbp updated 2026-12-14T19:00:00Z\)$/);
   });
 });
