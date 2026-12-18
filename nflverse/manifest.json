@@ -1,0 +1,59 @@
+{
+ "schemaVersion": 1,
+ "generatedAt": "2026-12-18T19:37:56.202Z",
+ "seasons": [
+  2025,
+  2026
+ ],
+ "files": [
+  {
+   "dataset": "pbp",
+   "season": 2025,
+   "name": "play_by_play_2025.parquet",
+   "updatedAt": "2026-12-17T17:03:18Z",
+   "size": 22156343,
+   "rows": 48771
+  },
+  {
+   "dataset": "pbp",
+   "season": 2026,
+   "name": "play_by_play_2026.parquet",
+   "updatedAt": "2026-12-18T10:01:43Z",
+   "size": 16620749,
+   "rows": 36414
+  },
+  {
+   "dataset": "stats_player",
+   "season": 2025,
+   "name": "stats_player_week_2025.parquet",
+   "updatedAt": "2026-12-17T13:05:59Z",
+   "size": 858082,
+   "rows": 19400
+  },
+  {
+   "dataset": "stats_player",
+   "season": 2026,
+   "name": "stats_player_week_2026.parquet",
+   "updatedAt": "2026-12-18T10:02:40Z",
+   "size": 678689,
+   "rows": 14476
+  },
+  {
+   "dataset": "games",
+   "season": null,
+   "name": "games.parquet",
+   "updatedAt": "2026-12-18T19:36:06Z",
+   "size": 524495,
+   "rows": 7548
+  },
+  {
+   "dataset": "players",
+   "season": null,
+   "name": "players.parquet",
+   "updatedAt": "2026-12-18T08:05:32Z",
+   "size": 3572100,
+   "rows": 26513
+  }
+ ],
+ "notPublished": []
+}
