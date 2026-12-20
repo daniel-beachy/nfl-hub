@@ -291,3 +291,49 @@ And one `data/live/official/{season}/index.json` per season (`officialIndexSchem
 - **Checks before writing.** Every file passes the schema (teams are our ids, win probability 0 to 1, at least one play); a game with fewer than 80 rows is taken as unfinished and skipped; a season where under 90% of the play-by-play's games can be built fails as a whole. A failed season keeps its previous files.
 - **Rebuilt** only when nflverse rebuilt that season's play-by-play (the index's `pbpUpdatedAt` differs) or `BUILD_VERSION` in `official.ts` changes, so a normal run reads only the current season. Files of games that disappear are not deleted.
 - **Matching in the app.** nflverse has no ESPN play ids. `matchOfficial` (`shared/official.ts`) pairs ESPN's plays with the rows in order: the best-scoring common subsequence on quarter, clock within 30 s and offense, with down and spot as tie-breakers, skipping what either side lacks. On the four real ESPN games in the fixtures every row is paired. Plays left unpaired keep the estimate; nflverse's win probability is used only when at least 90% of the plays that can be paired were, and then for every play (a play with no row has none), so the chart never mixes two models.
+
+## 10. Player analytics
+
+Everything under `data/players/`, schemas and the metric catalog in `shared/players.ts`, built by `pipeline/players/stage.ts` (`npm run players`) in the daily workflow's `nflverse` job and reported as the `players` stage in `status.json` (plan 10.1, M3-1). Seasons 2020 on. About 7 MB a season (0.8 MB compressed), 47 MB in all on 2026-12-20. Where a cloud session finds these files is in `docs/PLAYERS-DATA.md`.
+
+```text
+players/index.json                     every player with a file: id, name, position group, headshot, ESPN id, teams by season
+players/{season}/leaders.json          one row per player per season type with every season metric; qualifying bars; averages
+players/{season}/league.json           league zone tables (the baseline the Field shades against)
+players/{season}/players/{gsisId}.json weekly lines, season metrics, percentiles, zone tables
+players/{season}/teams/{team}.json     the team's players (their numbers for this team) and the team's zone tables
+```
+
+```jsonc
+// players/2025/players/00-0039075.json (trimmed)
+{
+  "schemaVersion": 1, "season": 2025, "generatedAt": "...",
+  "id": "00-0039075", "name": "Puka Nacua", "positionGroup": "WR", "position": "WR", "headshot": "https://static.www.nfl.com/...",
+  "reg": {
+    "team": "LA", "teams": ["LA"], "qualified": true,
+    "metrics": { "games": 16, "targets": 166, "receptions": 129, "recYards": 1715, "targetShare": 0.303, "epaPerTarget": 0.574, "separation": 2.83, ... },
+    "percentiles": { "recYards": 99, "epaPerTarget": 95, ... },   // null unless regular season and qualified
+    "zones": { "receiving": { "cells": [ { "depth": "behind", "side": "left", "att": 7, "comp": 5, "yards": 28, "td": 0, "int": 0, "epa": -0.37,
+                                           "compPct": 0.714, "yardsPerAtt": 4, "epaPerAtt": -0.052,
+                                           "league": { "att": 1331, "compPct": 0.804, "yardsPerAtt": 4.499, "epaPerAtt": -0.129 } }, ...12 cells ],
+                             "unknown": 0 },
+               "rushing": { "cells": [ ...7 gaps ], "unknown": 0 } }
+  },
+  "post": { ... } | null,
+  "weeks": [ { "week": 1, "seasonType": "reg", "gameId": "2025_01_HOU_LA", "team": "LA", "opponent": "HOU",
+               "metrics": { "targets": 11, "receptions": 10, "recYards": 130, "targetShare": 0.393, "snapShare": 0.633, ... } } ]
+}
+```
+
+- **Who.** Every player whose latest box score row that season has position group QB, RB, WR or TE (nflverse `stats_player`; `players.parquet` fills a gap). Other positions get no file even if they threw a pass. About 600 a season.
+- **Metrics.** `METRICS` in `shared/players.ts` is the one definition: id, label, short label, group, source, unit, decimals, whether higher is better, the position groups it headlines, whether it is in weekly lines, and a sentence saying what it is. A metric with no value is absent, never null or zero; a player has a group's metrics only if he has volume in it (a WR has no passing block unless he threw). Rates are fractions 0 to 1 except CPOE (percentage points). Values are rounded to the catalog's decimals.
+- **Sources per metric.** Counting stats (yards, TDs, attempts, carries, targets, receptions, first downs, air yards, YAC) are the official box score from `stats_player`, which matched ESPN on all 192 values checked (`docs/qa/2026-12-20-M3-1-players.md`). Efficiency, shares and zones come from play-by-play: a dropback is a pass play by the quarterback counting sacks and scrambles (credited with nflverse's `qb_epa`); a designed run is a run that is not a scramble or kneel; a target is a pass to the player, sacks excluded; success is EPA above zero; two-point tries and plays wiped out by penalties are never counted. So `passEpa` includes scrambles while nflverse's own `passing_epa` does not, and `recEpa` leaves out failed two-point tries that nflverse's `receiving_epa` counts. Next Gen Stats, PFR (regular season only) and FTN (2022 on) add their own metrics; snap counts add `snapShare` and `offenseSnaps`.
+- **Games.** A game counts when the player has a box score row or played an offensive snap (a QB in for one kneel has a snap but no statistic; ESPN counts that game too). Weekly lines exist only for games with a box score row.
+- **Shares** (`targetShare`, `airYardsShare`, `carryShare`, `snapShare`) are over the team's plays in the games he played, so a player who missed half the season is not penalized for it.
+- **Qualifying** (plan 10.1): QBs 100 dropbacks, RBs 60 carries, WR and TE 30 targets over a full regular season, multiplied by weeks played over regular-season weeks (17 in 2020, 18 since) while the season is on. In the playoffs the bar is multiplied by playoff rounds played over regular-season weeks (4/18: QB 22, RB 13, WR and TE 7). `leaders.json` records the scale and the bar applied. The leaders file lists every player; `qualified` says who clears the bar.
+- **Percentiles** are the player's rank among qualified players of the same position group in the regular season, 0 to 100, 100 best: inverted for metrics where lower is better (sack rate); for neutral metrics (aDOT) 100 is simply the highest. Only qualified players in the regular season have them.
+- **Averages** in `leaders.json` are the plain mean of each metric over qualified players per position group: the leaders scatter plot's crosshairs.
+- **Zones.** Passing and receiving: 12 cells, depth (air yards behind the line, 0 to 9, 10 to 19, 20+) by side (left, middle, right), always in that order (behind-left first). Attempts exclude sacks and spikes; `unknown` counts attempts nflverse gave no depth or side (throwaways). Rushing: 7 gaps from left end to right end over designed runs; nflverse has no gap for runs up the middle, so that is one cell. Cell EPA is the play's `epa` (not `qb_epa`). Every cell carries the league's value for the same cell, season and season type; `league.json` has the same league tables on their own.
+- **Teams.** A team file's players carry their numbers for that team only, so a traded player appears on both with each part. NGS, PFR and FTN metrics are season totals with no team split and are left out of team files. The team's own `metrics` use the same definitions over the whole offense (receiving metrics are left out: they are the same plays as passing).
+- **Optional inputs.** If NGS, PFR, FTN or snap counts cannot be loaded, a season that already has files keeps them and the stage fails (so an issue opens); a season with no files yet is written without those metrics. `leaders.json`'s `sources` gives each input's nflverse `updated_at`, null when it was not used.
+- **Checks and writes.** Every file passes its schema before anything is written. A season is written to a temporary folder and swapped in whole, so a failure keeps the previous season. A season whose content (ignoring `generatedAt` and `sources`) did not change is not rewritten, so past seasons stay byte-identical on the derived branch. The index merges rebuilt seasons into the previous index.

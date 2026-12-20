@@ -87,7 +87,16 @@ Not a snapshot source: the `nflverse` stage (`pipeline/nflverse/stage.ts`, job `
 | `pbp` | `pbp` | `play_by_play_{season}.parquet` | 48,771 (372 columns, 20 MB) | `ep`, `epa`, `cpoe`, `air_yards`, `pass_location`, `run_location`, `run_gap` all present |
 | `stats_player` | `stats_player` | `stats_player_week_{season}.parquet` | 19,422 (150 columns) | The old `player_stats` release is dead; `_reg_`, `_post_` and `_regpost_` season totals also exist |
 | `games` | `schedules` | `games.parquet` | 7,548 games since 1999 | Has `spread_line`, moneylines, `espn` game id, `div_game` |
-| `players` | `players` | `players.parquet` | 24,869 | `gsis_id`, `espn_id`, `headshot`, `latest_team` |
+| `players` | `players` | `players.parquet` | 24,869 | `gsis_id`, `espn_id`, `pfr_id`, `headshot`, `latest_team` |
+
+Read only by the players stage (`PLAYER_DATASETS`, M3-1, checked 2026-12-20). The nflverse stage does not download or check these, so a failure here never stops leaders, the EP table or the model:
+
+| Dataset | Tag | File | Notes |
+|---|---|---|---|
+| `ngs_passing`, `ngs_receiving`, `ngs_rushing` | `nextgen_stats` | `ngs_{passing,receiving,rushing}.parquet` | All seasons in one file each. `week == 0` is the regular-season total, for qualified players only (about 40 QBs a season); playoff rows are weekly. Percent columns (`aggressiveness`, `percent_attempts_gte_eight_defenders`) are 0 to 100; `rush_pct_over_expected` is already 0 to 1 |
+| `pfr_pass`, `pfr_rush`, `pfr_rec` | `pfr_advstats` | `advstats_season_{pass,rush,rec}.parquet` | Regular-season totals for all seasons, keyed by `pfr_id` (joined through `players.parquet`). A traded player has one row per team. `pressure_pct` and `bad_throw_pct` are 0 to 100; `drop_percent` is 0 to 1 |
+| `ftn` | `ftn_charting` | `ftn_charting_{season}.parquet` | 2022 on. One row per play, joined to play-by-play on `nflverse_game_id` and `nflverse_play_id` |
+| `snaps` | `snap_counts` | `snap_counts_new_{season}.parquet` | The "new" files carry `gsis_id` (the older `snap_counts_{season}` only PFR ids). Every 2020 skill-player row has one |
 
 - **Format:** parquet read with `hyparquet` (proved 2026-11-13: every file is Snappy-compressed, which hyparquet reads with no extra codec package). Each release also has `.csv.gz`, `.csv` and `.rds` copies; not used. If nflverse ever switches to zstd or another codec, the error will say "unsupported compression"; the fix is adding `hyparquet-compressors`.
 - **Cache:** `cache/nflverse/{tag}/{file}` plus `{file}.json` with the `updated_at` and size it was downloaded at. A file is downloaded again only when either changes. In Actions the folder is kept with `actions/cache`. Cold run about 12 s and 580 MB peak memory; a cached run about 1.3 s.

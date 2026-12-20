@@ -80,10 +80,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The EP table and official EPA steps are one stage in status.json (`live-model`):
-    # the EP table's outcome if it did not succeed, else official EPA's. health.ts reads
-    # outputs named stage-<id> as stages.
+    # the EP table's outcome if it did not succeed, else official EPA's. The players step is
+    # its own stage. health.ts reads outputs named stage-<id> as stages.
     outputs:
       stage-live-model: ${{ steps.ep_table.outcome != 'success' && steps.ep_table.outcome || steps.official_epa.outcome }}
+      stage-players: ${{ steps.players.outcome }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -125,6 +126,16 @@ jobs:
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         continue-on-error: true
         run: npm run official-epa
+      # Player analytics (pipeline/players/stage.ts, plan 10.1) into derived/players/: an index,
+      # and per season since 2020 leaders, league zones, one file per player and per team
+      # (about 7 MB a season, docs/DATA-CONTRACT.md 10). Reads play-by-play and player stats
+      # from the cache plus Next Gen Stats, PFR, FTN and snap counts (small files). A season
+      # whose content did not change keeps its files. Never fails the job: its result is the
+      # players stage, and a season that fails keeps its previous files.
+      - id: players
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        continue-on-error: true
+        run: npm run players
       - name: Keep the downloaded files for the next run
         if: always() && hashFiles('cache/nflverse/**/*.parquet.json') != ''
         uses: actions/cache/save@v6
