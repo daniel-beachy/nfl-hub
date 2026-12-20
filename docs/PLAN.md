@@ -75,7 +75,8 @@ Exact endpoints live in `docs/SOURCES.md` (task M0-9), one section per source wi
             GitHub Actions: daily.yml (08:00 and 15:00 UTC)
   ┌──────────────────────────────────────────────────────────────┐
   │ capture ─► snapshots (append-only, committed to main)        │
-  │ nflverse ─► leaders, EP table, official EPA ┐                │
+  │ nflverse ─► leaders, EP table, official EPA,┐                │
+  │             player analytics                │                │
   │ model ───► hub forecasts                    ├─► derived data │
   │ compile ─► chart-ready series               ┘  (branch)      │
   │ health ──► status.json, GitHub issues                        │
@@ -408,6 +409,16 @@ Output, sized for lazy loading:
 
 Missing inputs degrade per metric: if Next Gen Stats is unavailable, those columns are absent and the UI hides them.
 
+**Built in M3-1 (2026-12-20, Opus).** `pipeline/players/build.ts` (pure, tested in `build.test.ts`) and `stage.ts` (`npm run players`), a step in the daily `nflverse` job reported as the `players` stage; files and rules in `docs/DATA-CONTRACT.md` 10, schemas and the metric catalog in `shared/players.ts`. What M3-2 to M3-5 need to know, and how a cloud session gets the data, is in `docs/PLAYERS-DATA.md`. Changes from the list above:
+
+- **One catalog of 93 metrics** (`METRICS` in `shared/players.ts`): id, labels, unit, decimals, which way is better, source, and a one-sentence description, so tables, axes, percentile bars and explainers all read from one place.
+- **Counting stats from `stats_player`, not play-by-play,** so yards, TDs and games equal the official box score (and ESPN). Efficiency, shares and zones come from play-by-play with rbsdm-style definitions (dropbacks include sacks and scrambles, credited with `qb_epa`; designed runs exclude scrambles and kneels; two-point tries and penalty no-plays are never counted).
+- **Optional inputs live outside the nflverse stage.** NGS, PFR, FTN and snap counts are `PLAYER_DATASETS` in `pipeline/nflverse/datasets.ts`, loaded with the same cache by the players stage only, so a failure there cannot stop leaders, the EP table or the model. `rosters` were not needed (`stats_player` and `players.parquet` give position, team and headshot).
+- **`leaders.json` lists every player** with a `qualified` flag, the bar applied and per-position averages, so the leaders view can offer a threshold toggle and crosshairs. Playoff bars are scaled by playoff rounds over regular-season weeks.
+- **`league.json`** holds the league zone tables on their own (each cell also carries its league value, as planned).
+- **A game counts as played** with a box score row or an offensive snap (ESPN counts a one-snap game; found in the spot checks).
+- **Not built:** routes run, YPRR and anything else that needs participation data (no 2026 file, plan 4); defense and special teams (out of scope).
+
 ### 10.2 Views
 
 - **Leaders:** position tabs, a sortable table, and a scatter plot with selectable axes (for example EPA per play against CPOE) with league-average crosshairs.
@@ -508,7 +519,7 @@ Checkpoint: Dan watches a real game with it and calibrates the delay.
 
 | # | Task | Who | Done when |
 |---|---|---|---|
-| M3-1 | Analytics pipeline for 2020 onward | O | Spot checks against nflverse for five players per position |
+| M3-1 ✅ | Analytics pipeline for 2020 onward | O | Spot checks against nflverse for five players per position (2026-12-20: see 10.1. `pipeline/players/`, `npm run players`, daily as the `players` stage, 2020 to 2026 in `data/players/` (about 47 MB on the derived branch). Checked against ESPN rather than nflverse alone, since the box totals come from nflverse: 192 of 192 values for 24 player-seasons match, and the play-by-play EPA equals nflverse's own once two-point tries, one aborted snap and scrambles are accounted for (`docs/qa/2026-12-20-M3-1-players.md`). Cloud sessions get the data as in `docs/PLAYERS-DATA.md`) |
 | M3-2 | `Field` component | F | Passing grid and rushing lanes readable at 360 px in both themes |
 | M3-3 | Leaders view with scatter | O | Sorting, thresholds, axis selection work |
 | M3-4 | Player page and compare | O | Verified for a QB, RB, WR and TE |
