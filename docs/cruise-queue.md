@@ -54,7 +54,7 @@ Nobody can answer questions during these runs. Everything needed is in the repo.
 
 **Fallback for P1:** if the workflow's `players` stage fails twice, revert so the old files keep publishing, and build P2 to P4 on fixtures. The mockup page has real 2026 plays for 33 players in the same shape.
 
-**Order in this file:** P1 to P11, then L1 to L5 (last section), then S1 to S5.
+**Order in this file:** P1 to P11, then B1 to B6 (bugs, last section), then L1 to L5, then S1 to S5.
 
 **Browser tests in the cloud:** as the repo stands, every `npm run e2e` test fails there, because the installed Playwright looks for a browser version that isn't on the machine. Fix it once, as the first commit of the first item. In `playwright.config.ts`, add `import { existsSync } from "node:fs";` and `const CLOUD = "/opt/pw-browsers/chromium";`, and inside `use` add `launchOptions: existsSync(CLOUD) ? { executablePath: CLOUD } : {}`. Elsewhere nothing changes. If a test still fails after that, it's a real failure.
 
@@ -92,3 +92,18 @@ Nobody can answer questions during these runs. Everything needed is in the repo.
 **Limit:** nothing newer than the spoiler delay may show anywhere on a live game. `live-replay.spec.ts` passes before every push.
 
 **Size:** 5%.
+
+## NFL Hub: bugs found by a code check (Dec 22)
+
+**Goal:** the game page's own numbers agree with the box score, and January's games look right. B1 to B5 are in the Live pages (`app/src/features/live/`), B6 is in the model stage. "Reproduced" means a small test on the repo's own fixtures or made-up data showed it; "read" means the code was traced only. Each fix gets a test that fails before it.
+
+| Id | Item | Done when | Size |
+|---|---|---|---|
+| B1 | **A blocked field goal counts as a turnover.** `isTurnover` in `analysis.ts` trusts ESPN's `isTurnover` flag, which ESPN also sets on "Blocked Field Goal". In fixture `401772718` the page says Arizona had 1 turnover; ESPN's own box score says 0. *Reproduced* | Team turnovers equal the box score's `turnovers` in every fixture game | 0.3 |
+| B2 | **A rushing touchdown followed by a two-point pass counts as a pass.** ESPN puts the try in the touchdown's text, and `classify` (`shared/epa.ts`) looks for "pass" anywhere in the text before it looks at the type. Type "Rushing Touchdown" with "…TOUCHDOWN. TWO-POINT CONVERSION ATTEMPT. Q.Passer pass to W.Catcher is complete." comes out as `pass`, so it moves from carries to dropbacks, and the EPA goes to the passing numbers. Leave the try out of the text before reading it; scrambles (type "Rush", text "scrambles") must stay passes. The pipeline shares this function. *Reproduced* | Tests for a run and a pass touchdown, each with a kicked, passed and rushed try | 0.3 |
+| B3 | **Yards per play includes penalty yards.** ESPN's `statYardage` on a play that counts and also has a penalty is the net change: a run with a hold called behind the ball is −19 in fixture `401772718`, where the box score credits about 1. Arizona shows 256 yards against the box score's 276, and Dallas 403 against 439 in `401873063`. When the box score is there for the viewer, use its total yards and plays; otherwise take the yards from the play's text ("for 8 yards") up to the foul's spot. *Reproduced* | Yards per play matches the box score in the fixture games, and still works with the delay on | 0.5 |
+| B4 | **Overtime reads "Q5".** The chart's readout and "What mattered" list (`WpChart.tsx`), the play list (`GameTables.tsx`), "Sync to my TV" (`DelayBar.tsx`) and `when` in `explainers.ts` all print `Q{period}`, while the header, slate and chart axis say "OT". One shared label function. *Read* | Fixture `401772921` (a 40-40 overtime game) shows no "Q5" anywhere | 0.2 |
+| B5 | **A cancelled or postponed game shows as "Final", 0 to 0.** ESPN gives those games the state `post`, and `statusText` in `Slate.tsx` turns any `post` detail without "final" in it into "Final". The week picker reaches one: 2022 week 17, Buffalo at Cincinnati, which ESPN sends as "Canceled". `docs/QA.md` L13 asks for this case. Show ESPN's word and no score, and keep it out of the Final group. *Read, and ESPN's answer for that week checked* | A made-up scoreboard with a cancelled and a postponed game shows both correctly | 0.3 |
+| B6 | **No Hub Model odds for playoff games.** `asOf` (`pipeline/model/forecast.ts`) drops every playoff game dated on or after the forecast's day, so once the regular season ends `current` is null, and the slate and game pages have no "Hub model, pregame" bar for any playoff game. A made-up season with its wild card game scheduled gave `current: null`. Matchups already in the schedule on the day of the run are known, so the latest point's `current.games` can list them; the backfilled points must still not see them. `hubLookup` in `compile.ts` reads the same list to spot missing days. Update `docs/DATA-CONTRACT.md` ("null once the season is over"). *Reproduced*; worth having before the wild card games in January | A made-up season after its last regular week lists the scheduled wild card games with odds; older points are unchanged | 0.6 |
+
+**Size:** 2%.
