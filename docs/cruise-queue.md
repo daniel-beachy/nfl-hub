@@ -111,3 +111,14 @@ Nobody can answer questions during these runs. Everything needed is in the repo.
 | B10 | **Target, air yards and carry shares skip games with no statistic.** `sharesFor` (`pipeline/players/build.ts`) adds up the team's plays only over games where the player has a box score row, but `games` and `snapShare` also count games where they only played snaps. The contract says shares are over the games they played. A made-up receiver with 5 of 10 targets in one game and 40 snaps but no target in the next (10 team targets) shows 2 games and a 50% share; it should be 25%. WOPR and the percentiles follow. Use `playedGames` for shares too. *Reproduced* | The made-up receiver shows 0.25, season and team file alike | 0.3 |
 
 **Size:** 3%.
+
+## Extra round: another bug hunt
+
+**Only when nothing else is left.** Take Z1 or Z2 only if every other item in this file is `done` or `blocked`, and the other projects in the picker's list have no ordinary item left either (look at their queues and logs). Until then, leave this section alone.
+
+| Id | Item | Done when | Size |
+|---|---|---|---|
+| Z1 | **Hunt.** Look for real bugs with fresh eyes, first in what changed since Dec 26 and then in the parts no earlier list covers. Use the app the way a visitor would (odd input, empty data, slow or failed loading, back button, keyboard only, 375 px, dark mode), and read the code behind anything that shows a number or a claim. Have a separate subagent try to disprove each find. Keep only what you can reproduce. Write them in `docs/bugs-found.md`, worst first: what happens, how to see it, where in the code | Every bug listed was reproduced, and the steps are written down; or the log says what was checked and that nothing was found | 1 |
+| Z2 | **Fix.** After Z1, by a run that didn't write the list. Reproduce each bug first and drop the ones that don't hold up. Then fix the rest, worst first, each with a test that failed before the fix. Mark each one fixed, dropped or left in the file, with the reason | Checks pass; nothing on the list is unmarked; screens that changed were looked at again; live if this repo publishes | 1.5 |
+
+**Don't** restyle, rename or rewrite working code, or add features. If a find could let someone get at data they shouldn't, fix it and describe it only as "input handling fixed": this repo is public.
