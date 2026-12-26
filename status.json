@@ -1,0 +1,183 @@
+{
+ "schemaVersion": 1,
+ "generatedAt": "2026-12-26T14:44:46.930Z",
+ "overall": "degraded",
+ "season": 2026,
+ "sources": [
+  {
+   "id": "espn-fpi",
+   "name": "ESPN FPI",
+   "kind": "forecast",
+   "tier": "standard",
+   "status": "ok",
+   "lastOk": "2026-12-26",
+   "consecutiveFailures": 0,
+   "error": null,
+   "coverage": {
+    "superBowl": 32,
+    "conference": 32,
+    "division": 32,
+    "playoffs": 32,
+    "wins": 32
+   },
+   "issue": null
+  },
+  {
+   "id": "draftkings",
+   "name": "DraftKings",
+   "kind": "market",
+   "tier": "standard",
+   "status": "ok",
+   "lastOk": "2026-12-26",
+   "consecutiveFailures": 0,
+   "error": null,
+   "coverage": {
+    "superBowl": 18,
+    "conference": 18,
+    "division": 10,
+    "playoffs": 10,
+    "mvp": 10,
+    "opoy": 9,
+    "dpoy": 15,
+    "oroy": 5,
+    "droy": 4,
+    "coy": 4,
+    "cpoy": 10
+   },
+   "issue": null
+  },
+  {
+   "id": "polymarket",
+   "name": "Polymarket",
+   "kind": "market",
+   "tier": "standard",
+   "status": "ok",
+   "lastOk": "2026-12-26",
+   "consecutiveFailures": 0,
+   "error": null,
+   "coverage": {
+    "superBowl": 32,
+    "conference": 32,
+    "division": 32,
+    "playoffs": 32,
+    "mvp": 25,
+    "opoy": 25,
+    "dpoy": 25,
+    "oroy": 10,
+    "droy": 8,
+    "coy": 12,
+    "cpoy": 9
+   },
+   "issue": null
+  },
+  {
+   "id": "kalshi",
+   "name": "Kalshi",
+   "kind": "market",
+   "tier": "standard",
+   "status": "partial",
+   "lastOk": "2026-12-25",
+   "consecutiveFailures": 1,
+   "error": {
+    "kind": "bad-sum",
+    "message": "conference AFC sums to 0.93, expected about 1",
+    "httpStatus": null,
+    "detail": "conference"
+   },
+   "coverage": {
+    "superBowl": 32,
+    "conference": 16,
+    "division": 32,
+    "playoffs": 32,
+    "seed1": 32,
+    "mvp": 25,
+    "opoy": 25,
+    "dpoy": 25,
+    "oroy": 25,
+    "droy": 25,
+    "coy": 25,
+    "cpoy": 23
+   },
+   "issue": null
+  },
+  {
+   "id": "bovada",
+   "name": "Bovada",
+   "kind": "market",
+   "tier": "bonus",
+   "status": "partial",
+   "lastOk": "2026-12-25",
+   "consecutiveFailures": 1,
+   "error": {
+    "kind": "empty-response",
+    "message": "nfl-season-props: Empty response from https://www.bovada.lv/services/sports/event/coupon/events/A/description/football/nfl-season-props?lang=en",
+    "httpStatus": null,
+    "detail": "nfl-season-props"
+   },
+   "coverage": {
+    "superBowl": 18,
+    "conference": 18,
+    "division": 10,
+    "wins": 11,
+    "seed1": 3,
+    "mvp": 7,
+    "opoy": 5,
+    "dpoy": 12,
+    "oroy": 4,
+    "droy": 4,
+    "cpoy": 13
+   },
+   "issue": null
+  }
+ ],
+ "stages": [
+  {
+   "id": "capture",
+   "status": "ok",
+   "lastOk": "2026-12-26T14:44:46.930Z",
+   "detail": "snapshot for 2026-12-26 written",
+   "issue": null
+  },
+  {
+   "id": "nflverse",
+   "status": "ok",
+   "lastOk": "2026-12-26T14:44:46.930Z",
+   "detail": "pbp 2026 updated 2026-12-26T10:01:23Z; 6 files loaded",
+   "issue": null
+  },
+  {
+   "id": "live-model",
+   "status": "ok",
+   "lastOk": "2026-12-26T14:44:46.930Z",
+   "detail": "EP table from 2016-2025 play-by-play (407152 plays), built 2026-12-26T14:39:56.353Z; official EPA for 228 games of 2026 (pbp updated 2026-12-26T10:01:23Z)",
+   "issue": null
+  },
+  {
+   "id": "players",
+   "status": "ok",
+   "lastOk": "2026-12-26T14:44:46.930Z",
+   "detail": "workflow job ended: success",
+   "issue": null
+  },
+  {
+   "id": "model",
+   "status": "ok",
+   "lastOk": "2026-12-26T14:44:46.930Z",
+   "detail": "2026: latest forecast as of 2026-12-26 (week 16), 15 completed weeks; games updated 2026-12-26T14:35:59Z",
+   "issue": null
+  },
+  {
+   "id": "compile",
+   "status": "ok",
+   "lastOk": "2026-12-26T14:44:46.930Z",
+   "detail": "workflow job ended: success",
+   "issue": null
+  }
+ ],
+ "dataFreshness": {
+  "snapshots": "2026-12-26",
+  "pbp": "2026-12-26",
+  "model": "2026-12-26"
+ },
+ "runUrl": "https://github.com/daniel-beachy/nfl-hub/actions/runs/51962278786"
+}
