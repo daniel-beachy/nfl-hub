@@ -182,10 +182,14 @@ function Fields({ files, players, note, type, kinds, league }: { files: readonly
     () =>
       sides.flatMap((s, i): ListedPlay[] =>
         kind === "runs"
-          ? s.runs.map((p, n) => ({ key: `${i}-${n}`, play: p, text: describeRun(p), result: runResult(p) }))
-          : s[kind].map((p, n) => ({ key: `${i}-${n}`, play: p, text: describePass(p), result: p.result })),
+          ? s.runs.map((p, n) => ({ key: `${i}-${n}`, play: p, text: { ...describeRun(p), ...(comparing ? {} : { who: "" }) }, result: runResult(p) }))
+          : s[kind].map((p, n) => {
+              // On one man's own page his name on every row says nothing: only the other man is named.
+              const other = kind === "throws" ? p.receiver && `To ${p.receiver.name}` : `From ${p.passer.name}`;
+              return { key: `${i}-${n}`, play: p, text: { ...describePass(p), ...(comparing ? {} : { who: other ?? "" }) }, result: p.result };
+            }),
       ).sort((a, b) => a.play.game.week - b.play.game.week), // stable: one player's plays stay in order within a week
-    [sides, kind],
+    [sides, kind, comparing],
   );
   const { hidden } = state;
   const listed = useMemo(() => everyPlay.filter((x) => show(x.play) && !hidden.has(x.result)), [everyPlay, show, hidden]);

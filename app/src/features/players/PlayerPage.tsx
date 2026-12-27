@@ -103,7 +103,7 @@ function CompareBar({ player, index, vs, other, onPick }: { player: PlayerSeason
           Compared with <Link to={`/players/${vs}?season=${player.season}`}>{other ?? "a player who is not in the list"}</Link>
         </p>
       )}
-      <PlayerSearch label={vs ? "Compare with someone else" : `Compare with another ${player.positionGroup === "QB" ? "quarterback" : "player"}`} players={others} season={player.season} onPick={(p) => onPick(p.id)} />
+      <PlayerSearch label={vs ? "Compare with someone else" : `Compare with another ${player.positionGroup === "QB" ? "quarterback" : "player"}`} placeholder={vs ? "Someone else" : "Compare with…"} players={others} season={player.season} onPick={(p) => onPick(p.id)} />
       {vs && (
         <button type="button" className={css.quiet} onClick={() => onPick(null)}>
           Stop comparing

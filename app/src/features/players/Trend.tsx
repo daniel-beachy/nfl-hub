@@ -152,7 +152,7 @@ export function Trend({ sides, type, group, onWeek }: { sides: readonly TrendSid
           <Term title={metric.label} text={metric.description}>
             {metric.label}
           </Term>{" "}
-          in each game{type === "post" ? ", by nflverse's week number" : ""}. The dashed line is {isTotal(id) ? "the average a game" : "the figure over all of them"}. A gap is a week without a game or without this number.
+          in each game{type === "post" ? ", by nflverse's week number" : ""}. {series.length > 1 ? "The broken lines are " : "The dashed line is "}{isTotal(id) ? series.length > 1 ? "each one's average a game" : "the average a game" : series.length > 1 ? "each one's figure over all of them" : "the figure over all of them"}. A gap is a week without a game or without this number.
         </p>
         <details className={css.every}>
           <summary>The numbers by week</summary>

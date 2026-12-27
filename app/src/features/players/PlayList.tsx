@@ -22,7 +22,7 @@ const Row = memo(function Row({ id, item, chosen, onPick }: { id: string; item: 
       <Mark result={item.result} />
       <span>
         <b>{t.title}</b>
-        <span>{t.who}</span>
+        {t.who && <span>{t.who}</span>}
         {chosen && t.where && <span>{t.where}</span>}
         <small>{t.when}</small>
       </span>
@@ -57,7 +57,7 @@ export function PlayList({ noun, plays, state, sort, onSort }: { noun: string; p
     <section className={css.plays} aria-label={`List of ${noun}s`}>
       <div className={css.playsHead}>
         <h3>
-          {list.length} {noun}
+          {list.length.toLocaleString("en-US")} {noun}
           {list.length === 1 ? "" : "s"}
         </h3>
         <Segmented label="Order" options={SORT_OPTIONS} value={sort} onChange={onSort} />

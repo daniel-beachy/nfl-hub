@@ -4,7 +4,7 @@ import { findPlayers, type IndexPlayer } from "./search.ts";
 import css from "./Players.module.css";
 
 /** Type a name, pick a player. Two men of one name are told apart by position, team and season. */
-export function PlayerSearch({ label, players, season, onPick }: { label: string; players: readonly IndexPlayer[]; /** Whose team to show; by default each one's latest. */ season?: number; onPick: (p: IndexPlayer) => void }) {
+export function PlayerSearch({ label, placeholder = label, players, season, onPick }: { label: string; placeholder?: string; players: readonly IndexPlayer[]; /** Whose team to show; by default each one's latest. */ season?: number; onPick: (p: IndexPlayer) => void }) {
   const id = useId();
   const [typed, setTyped] = useState("");
   const [open, setOpen] = useState(false);
@@ -37,7 +37,7 @@ export function PlayerSearch({ label, players, season, onPick }: { label: string
   return (
     <div className={css.search}>
       <input
-        type="search" role="combobox" aria-label={label} placeholder={label} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" value={typed}
+        type="search" role="combobox" aria-label={label} placeholder={placeholder} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" value={typed}
         aria-expanded={showing} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={showing && found.length ? `${id}-${at}` : undefined}
         onChange={(e) => {
           setTyped(e.target.value);

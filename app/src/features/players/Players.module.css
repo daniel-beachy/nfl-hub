@@ -128,6 +128,9 @@
   background: var(--accent);
   border-radius: inherit;
 }
+.percentile[data-side="1"] .bar span {
+  background: var(--side-b);
+}
 .percentile[data-neutral="true"] .bar span {
   background: var(--text-faint);
 }
@@ -320,7 +323,8 @@
 
 .search {
   position: relative;
-  flex: 0 1 17rem;
+  flex: 1 1 9rem;
+  max-width: 17rem;
   min-width: 0;
 }
 .search input {
@@ -414,6 +418,9 @@
 .pair h3 {
   margin-bottom: var(--space-1);
 }
+.pair + .note {
+  margin-bottom: var(--space-4);
+}
 .anchor {
   scroll-margin-top: calc(var(--topbar-h) + var(--space-3));
 }
@@ -462,7 +469,10 @@
 }
 .bars line {
   stroke-width: 1.5;
-  stroke-dasharray: 5 4;
+  stroke-dasharray: 7 4;
+}
+.bars[data-side="1"] line {
+  stroke-dasharray: 2 3;
 }
 .readout {
   display: flex;

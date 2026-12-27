@@ -5,11 +5,11 @@ import { everything, headline, sharedHeadline, type Figure } from "./headline.ts
 import css from "./Players.module.css";
 
 /** Where he stands among qualified players of his position, as a bar and in words. A metric that is neither good nor bad gets a plain marker. */
-function Percentile({ f }: { f: Figure }) {
+function Percentile({ f, side = 0 }: { f: Figure; side?: number }) {
   if (f.percentile === null) return null;
   const neutral = METRIC_BY_ID[f.id].higherIsBetter === null;
   return (
-    <div className={css.percentile} data-neutral={neutral}>
+    <div className={css.percentile} data-neutral={neutral} data-side={side}>
       <span className={css.bar} aria-hidden="true">
         <span style={{ width: `${f.percentile}%` }} />
       </span>
@@ -68,10 +68,10 @@ function CompareTable({ sides, ids }: { sides: readonly NumbersSide[]; ids: read
                 {METRIC_BY_ID[id].label}
               </Term>
             </th>
-            {sides.map((s) => (
+            {sides.map((s, k) => (
               <td key={s.id}>
                 <b>{formatMetric(id, s.season.metrics[id]!)}</b>
-                <Percentile f={{ id, value: s.season.metrics[id]!, percentile: s.season.percentiles?.[id] ?? null }} />
+                <Percentile f={{ id, value: s.season.metrics[id]!, percentile: s.season.percentiles?.[id] ?? null }} side={k} />
               </td>
             ))}
           </tr>
