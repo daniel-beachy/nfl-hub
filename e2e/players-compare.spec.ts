@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import type { PlayerSeason } from "../shared/players.ts";
+import { METRIC_BY_ID, type PlayerSeason } from "../shared/players.ts";
 import { formatMetric } from "../app/src/lib/metrics.ts";
 import { serveFixtures } from "./data.ts";
 
@@ -161,6 +161,24 @@ test("two receivers on one scale, with both in the trend and one list", async ({
   await expect(card(page, "Week by week").locator("rect[data-week]")).not.toHaveCount(0);
   await noOverflow(page);
 });
+
+for (const source of ["ngs", "ftn"] as const) {
+  test(`comparing without ${source} for one of them: its numbers are gone, the rest is there`, async ({ page }) => {
+    const gone = new Set(Object.values(METRIC_BY_ID).filter((m) => m.source === source).map((m) => m.id as string));
+    await serveFixtures(page, (path, json) => {
+      if (!path.endsWith(`/players/${CHASE}.json`) || path.includes("/plays/")) return json;
+      const p = json as { reg: { metrics: object; percentiles: object } };
+      const keep = (o: object) => Object.fromEntries(Object.entries(o).filter(([k]) => !gone.has(k)));
+      return { ...p, reg: { ...p.reg, metrics: keep(p.reg.metrics), percentiles: keep(p.reg.percentiles) } };
+    });
+    await open(page, NACUA, `season=2025&vs=${CHASE}`);
+    await page.getByText("Every number they share").click();
+    const shown = await page.locator("tr[data-metric]").evaluateAll((els) => els.map((e) => e.getAttribute("data-metric")!));
+    expect(shown.length).toBeGreaterThan(20);
+    expect(shown.filter((m) => gone.has(m))).toEqual([]);
+    expect(Object.keys(file(NACUA).reg!.metrics).some((m) => gone.has(m))).toBe(true);
+  });
+}
 
 test("someone who cannot be compared is said so, and the page stays", async ({ page }) => {
   await open(page, STAFFORD, "season=2025&vs=00-9999999");
