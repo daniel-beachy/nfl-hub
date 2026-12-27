@@ -9,9 +9,11 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-27 09:31 UTC | done | P2 | Field, tilted and overhead, on the style guide with turning, tapping, stepping, filters and league shading. Looked at 1440, 1024 and 360 px in both themes. A turn takes 3.8 ms of script a frame; 60 a second on the phone size here, 30 at 1440 px on this machine without a graphics card. Not tried on a real phone or in Safari.
 2026-12-27 09:31 UTC | done | P3 | Side view for throws and runs, and the small size for table rows, on the style guide. Not tried on a real phone or in Safari.
 2026-12-27 09:31 UTC | lock | P4
+2026-12-27 09:38 UTC | done | P4 | Player page at #/players/{id}: season and playoffs, headline numbers with percentile bars, every number, and the field with down, red zone and week filters, all in the address. For a QB, RB, WR and TE every number equals leaders.json (e2e/players.spec.ts). Looked at 1440, 1024 and 360 px in both themes, with a playoff season and a traded player. #/players has no list yet (P7), so pages open by direct link only. The strips.json fix from P1 is live in the data: 140 to 147 KB. Not tried on a real phone or in Safari. Subagents: none
 
 ## For the owner
 
 - 2026-12-27, all items: merged `claude/wip-` branches can't be deleted from here (the git server answers 403). An item logged `done` is finished even if its branch still exists. They can be deleted on GitHub's branches page.
 - 2026-12-27, P2: the league comparison shades the 12 zones by how often he throws there, or by EPA, against the league. The plan didn't say which numbers. To change them, edit `zoneDifference` in `app/src/ui/field/model.ts`.
 - 2026-12-27, P3: runs are only ever drawn from the side, and runs over 40 yards stand at the edge with their length beside them, so one long run doesn't squeeze the rest. To show them in place, raise `RUN_EXTENT` in `app/src/ui/field/strips.ts`.
+- 2026-12-27, P4: the numbers each position leads with are my choice. To change them, edit `HEADLINE` in `app/src/features/players/headline.ts`.
