@@ -196,6 +196,7 @@
   }
   .filters .pick select {
     width: 100%;
+    padding: 0 var(--space-2); /* "Week 15 vs LAC" at 360 px */
   }
 }
 .summary {
@@ -443,7 +444,7 @@
   margin-bottom: var(--space-4);
 }
 .anchor {
-  scroll-margin-top: calc(var(--topbar-h) + var(--space-3));
+  scroll-margin-top: var(--space-1);
 }
 
 .trend {

@@ -94,6 +94,16 @@ td {
   color: var(--bad);
 }
 
+/* What is scrolled to, or has the focus, stays clear of the bars at the top and, on phones, the bottom. */
+html {
+  scroll-padding: calc(var(--topbar-h) + var(--space-2)) 0 calc(var(--tabbar-h) + var(--space-2));
+}
+@media (min-width: 720px) {
+  html {
+    scroll-padding-bottom: 0;
+  }
+}
+
 ::placeholder {
   color: var(--text-muted);
   opacity: 1;
