@@ -1,18 +1,23 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
-import { useParams, useSearchParams } from "react-router";
-import { playerIndexSchema, playerSeasonSchema, QUALIFY, METRIC_BY_ID, type PlayerSeason, type SeasonType } from "../../../../shared/players.ts";
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
+import { playerIndexSchema, playerSeasonSchema, QUALIFY, METRIC_BY_ID, type PlayerSeason, type PlayerSeasonType, type SeasonType } from "../../../../shared/players.ts";
 import { getTeam } from "../../../../shared/teams.ts";
 import { useData } from "../../lib/useData.ts";
 import { Notice, PageHeader, Segmented } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
 import { useDocumentTitle } from "../live/parts.tsx";
 import { kindsOf } from "./headline.ts";
-import { EveryNumber, Headline } from "./Numbers.tsx";
+import { CompareNumbers, EveryNumber, Headline } from "./Numbers.tsx";
+import { PlayerSearch } from "./PlayerSearch.tsx";
 import { PlayField } from "./PlayField.tsx";
+import { comparable, type IndexPlayer } from "./search.ts";
+import { Trend } from "./Trend.tsx";
+import { trendSide } from "./trend.ts";
 import css from "./Players.module.css";
 
 // One player's season (#/players/{id}?season=2025&type=post): who, how good, and where the
-// ball goes. The season and everything on the field are in the address.
+// ball goes, week by week, alone or beside one other player (vs={id}). Everything chosen is
+// in the address.
 
 const POSITIONS = { QB: "quarterbacks", RB: "running backs", WR: "wide receivers", TE: "tight ends" } as const;
 
@@ -65,7 +70,7 @@ export function PlayerPage() {
       </select>
     </label>
   );
-  if (player) return <Season key={player.id} player={player} select={select} />;
+  if (player) return <Season key={player.id} player={player} select={select} index={index?.state === "ok" ? index.data.players : null} />;
   const failed = file?.state === "error" ? file.message : index?.state === "error" ? index.message : null;
   return (
     <>
@@ -83,9 +88,35 @@ export function PlayerPage() {
   );
 }
 
-function Season({ player, select }: { player: PlayerSeason; select: ReactNode }) {
+const teamsText = (part: PlayerSeasonType) => part.teams.map((t) => getTeam(t).name).join(" then ");
+
+/** Who he is compared with, or the box to choose someone. */
+function CompareBar({ player, index, vs, other, onPick }: { player: PlayerSeason; index: readonly IndexPlayer[] | null; vs: string | null; other: string | null; onPick: (id: string | null) => void }) {
+  const others = useMemo(
+    () => (index ?? []).filter((p) => p.id !== player.id && p.seasons[String(player.season)] !== undefined && comparable(p.positionGroup, player.positionGroup)),
+    [index, player.id, player.season, player.positionGroup],
+  );
+  return (
+    <div className={css.compareBar}>
+      {vs && (
+        <p>
+          Compared with <Link to={`/players/${vs}?season=${player.season}`}>{other ?? "a player who is not in the list"}</Link>
+        </p>
+      )}
+      <PlayerSearch label={vs ? "Compare with someone else" : `Compare with another ${player.positionGroup === "QB" ? "quarterback" : "player"}`} placeholder={vs ? "Someone else" : "Compare with…"} players={others} season={player.season} onPick={(p) => onPick(p.id)} />
+      {vs && (
+        <button type="button" className={css.quiet} onClick={() => onPick(null)}>
+          Stop comparing
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Season({ player, select, index }: { player: PlayerSeason; select: ReactNode; index: readonly IndexPlayer[] | null }) {
   const [params, setParams] = useSearchParams();
   const { colorOf } = useTeamColors();
+  const field = useRef<HTMLDivElement>(null);
   const wanted: SeasonType = params.get("type") === "post" ? "post" : "reg";
   const type: SeasonType = player[wanted] ? wanted : wanted === "post" ? "reg" : "post";
   const part = player[type]!; // a file always has one of the two
@@ -97,8 +128,36 @@ function Season({ player, select }: { player: PlayerSeason; select: ReactNode })
       p.delete("to");
       return p;
     });
+
+  const vs = params.get("vs") !== player.id ? params.get("vs") : null;
+  const file = useData(vs ? `players/${player.season}/players/${vs}.json` : null, playerSeasonSchema);
+  const rival = file?.state === "ok" ? file.data : null;
+  const rivalPart = rival?.[type] ?? null;
+  const rivalName = rival?.name ?? index?.find((p) => p.id === vs)?.name ?? null;
+  const compareWith = (id: string | null) =>
+    setParams((p) => {
+      if (id) p.set("vs", id);
+      else p.delete("vs");
+      // One player and two players each open in the view last chosen for them.
+      p.delete("view");
+      return p;
+    });
+  const pair = rival && rivalPart ? { rival, part: rivalPart } : null;
+
   const group = player.positionGroup;
-  const bar = METRIC_BY_ID[QUALIFY[group].metric].label.toLowerCase();
+  const sides = [trendSide(player, part, type), ...(pair ? [trendSide(pair.rival, pair.part, type)] : [])];
+  const fieldPlayers = useMemo((): Parameters<typeof PlayField>[0]["players"] => (rival && rivalPart ? [{ id: player.id, name: player.name }, { id: rival.id, name: rival.name }] : [{ id: player.id, name: player.name }]), [player, rival, rivalPart]);
+  const theirs = pair && kindsOf(pair.rival.positionGroup, pair.part.metrics);
+  const kinds = kindsOf(group, part.metrics).filter((k) => !theirs || theirs.includes(k));
+  const showWeek = (week: number) => {
+    setParams((p) => {
+      p.set("from", String(week));
+      p.set("to", String(week));
+      return p;
+    }, { replace: true });
+    field.current?.scrollIntoView({ block: "start" });
+  };
+  const unranked = (p: PlayerSeason) => `too few ${METRIC_BY_ID[QUALIFY[p.positionGroup].metric].label.toLowerCase()} to rank against other ${POSITIONS[p.positionGroup]}`;
   return (
     <>
       <header className={css.header}>
@@ -121,23 +180,50 @@ function Season({ player, select }: { player: PlayerSeason; select: ReactNode })
           {select}
           {player.reg && player.post && <Segmented label="Part of the season" options={[{ value: "reg", label: "Regular season" }, { value: "post", label: "Playoffs" }]} value={type} onChange={setType} />}
         </div>
+        <CompareBar player={player} index={index} vs={vs} other={rivalName} onPick={compareWith} />
       </header>
       <div className={css.stack}>
         {type !== wanted && <Notice title={type === "reg" ? `No playoff games in ${player.season}` : `No regular-season games in ${player.season}`}>Showing the {type === "reg" ? "regular season" : "playoffs"}.</Notice>}
+        {vs && !pair && (
+          <Notice tone={file?.state === "error" ? "bad" : "neutral"} title={file === null ? `Loading ${rivalName ?? "the other player"}` : file.state === "error" ? `${rivalName ?? "The other player"} could not be loaded` : `Nothing to compare with in ${player.season}`}>
+            {file === null ? null : file.state === "error" ? file.message : `${rivalName ?? "That player"} has no ${type === "post" && rival ? "playoff games" : rival ? "regular-season games" : "games"} that season, so ${player.name} is shown alone.`}
+          </Notice>
+        )}
         <section aria-label="Headline numbers">
-          <Headline group={group} season={part} />
-          <p className={css.note}>
-            {part.metrics.games === 1 ? "1 game. " : part.metrics.games ? `${part.metrics.games} games. ` : ""}
-            {part.percentiles
-              ? `Bars compare with the qualified ${POSITIONS[group]} of ${player.season}.`
-              : type === "post"
-                ? "No comparison bars for the playoffs: a few games are too little to rank."
-                : `Too few ${bar} to rank against other ${POSITIONS[group]}.`}{" "}
-            Tap a name for what it means.
-          </p>
-          <EveryNumber group={group} season={part} />
+          {pair ? (
+            <>
+              <CompareNumbers sides={[{ id: player.id, name: player.name, group, season: part }, { id: pair.rival.id, name: pair.rival.name, group: pair.rival.positionGroup, season: pair.part }]} />
+              <p className={css.note}>
+                {[[player, part] as const, [pair.rival, pair.part] as const].map(([p, s]) => `${p.name}: ${teamsText(s)}, ${s.metrics.games === 1 ? "1 game" : `${s.metrics.games ?? 0} games`}. `)}
+                {type === "post"
+                  ? "No comparison bars for the playoffs: a few games are too little to rank."
+                  : [
+                      part.percentiles || pair.part.percentiles ? (pair.rival.positionGroup === group ? `Bars compare each with the qualified ${POSITIONS[group]} of ${player.season}.` : `Bars compare each with the qualified players of his own position in ${player.season}.`) : null,
+                      ...[[player, part] as const, [pair.rival, pair.part] as const].map(([p, s]) => (s.percentiles ? null : `${p.name} has ${unranked(p)}.`)),
+                    ].filter(Boolean).join(" ")}{" "}
+                Tap a name for what it means.
+              </p>
+            </>
+          ) : (
+            <>
+              <Headline group={group} season={part} />
+              <p className={css.note}>
+                {part.metrics.games === 1 ? "1 game. " : part.metrics.games ? `${part.metrics.games} games. ` : ""}
+                {part.percentiles
+                  ? `Bars compare with the qualified ${POSITIONS[group]} of ${player.season}.`
+                  : type === "post"
+                    ? "No comparison bars for the playoffs: a few games are too little to rank."
+                    : `${unranked(player).replace(/^t/, "T")}.`}{" "}
+                Tap a name for what it means.
+              </p>
+              <EveryNumber group={group} season={part} />
+            </>
+          )}
         </section>
-        <PlayField id={player.id} name={player.name} season={player.season} type={type} kinds={kindsOf(group, part.metrics)} />
+        <div ref={field} className={css.anchor}>
+          <PlayField players={fieldPlayers} season={player.season} type={type} kinds={kinds} />
+        </div>
+        <Trend sides={sides} type={type} group={group} onWeek={showWeek} />
       </div>
     </>
   );

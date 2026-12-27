@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
-import type { PassResult } from "../../../../shared/players.ts";
+import type { PassPlay, PassResult, RunPlay } from "../../../../shared/players.ts";
 import { usePrefs } from "../../lib/prefs.ts";
 import css from "./Field.module.css";
 import { readColors, type FieldColors, type Hit } from "./draw.ts";
@@ -73,13 +73,37 @@ export function nearest<T>(hits: readonly Hit<T>[], e: PointerEvent, reach: numb
 }
 export const reachOf = (e: PointerEvent) => (e.pointerType === "mouse" ? 14 : 24);
 
-/** Choosing one play out of those shown, by pressing, hovering or stepping. */
-export function usePicker<T>(shown: readonly T[]) {
-  const [selected, setSelected] = useState<T | null>(null);
+export type AnyPlay = PassPlay | RunPlay;
+/**
+ * The play being read and the results switched off. A field keeps its own unless the page
+ * gives it one, which is how a play list, or a second field, follows the same choice.
+ */
+export interface PlayState {
+  selected: AnyPlay | null;
+  select: (p: AnyPlay | null) => void;
+  hidden: ReadonlySet<PassResult>;
+  toggle: (r: PassResult) => void;
+}
+export function usePlayState(): PlayState {
+  const [selected, select] = useState<AnyPlay | null>(null);
+  const [hidden, setHidden] = useState<ReadonlySet<PassResult>>(new Set());
+  return {
+    selected, select, hidden,
+    toggle: (r) => setHidden((was) => {
+      const next = new Set(was);
+      if (!next.delete(r)) next.add(r);
+      return next;
+    }),
+  };
+}
+
+/** Choosing one play out of those shown, by pressing, hovering or stepping. `playOf` gives the play behind a drawn item. */
+export function usePicker<T>(shown: readonly T[], playOf: (t: T) => AnyPlay, state: PlayState) {
+  const setSelected = (t: T | null) => state.select(t === null ? null : playOf(t));
   // One found by hovering is dropped when the mouse leaves; one that was pressed stays.
   const hovering = useRef(false);
-  const active = selected !== null && shown.includes(selected) ? selected : null;
-  const index = active === null ? -1 : shown.indexOf(active);
+  const index = state.selected === null ? -1 : shown.findIndex((t) => playOf(t) === state.selected);
+  const active = shown[index] ?? null;
   return {
     active, index,
     press: (play: T | null) => {
@@ -146,13 +170,4 @@ export function ResultFilter({ results, labels = RESULT_LABELS, count, hidden, o
       ))}
     </div>
   );
-}
-export function useHidden() {
-  const [hidden, setHidden] = useState<ReadonlySet<PassResult>>(new Set());
-  const toggle = (r: PassResult) => setHidden((was) => {
-    const next = new Set(was);
-    if (!next.delete(r)) next.add(r);
-    return next;
-  });
-  return [hidden, toggle] as const;
 }

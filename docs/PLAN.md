@@ -425,12 +425,15 @@ Missing inputs degrade per metric: if Next Gen Stats is unavailable, those colum
 - **Team:** a franchise's QBs, RBs and receivers side by side, target and carry share, and the team's field charts.
 - **Player:** headline metrics with percentile bars, week-by-week trend, field charts, and compare with one other player.
 
-**The player page, first half, is built (P4, `app/src/features/players/`, `#/players/{id}`).** What P5 to P9 need to know:
+**The player page is built (P4 and P5, `app/src/features/players/`, `#/players/{id}`).** What P6 to P9 need to know:
 
 - **Everything chosen is in the address:** `season`, `type=post`, `plays` (throws, targets, runs), `view`, and the filters `down`, `near`, `from`, `to` (`filters.ts`, tested). The last view is also kept in `prefs.ts`: `fieldView`, and `fieldViewCompare` for comparing.
 - **Throws have the three views** through `PassField` (`ui/field/PassField.tsx`); targets and runs are always seen from the side.
 - **Filtering never changes a field's scale,** and turns the league comparison off, because league numbers cover every play.
 - **Shared pieces:** `useData(path, schema)` loads one file, `formatMetric` (`lib/metrics.ts`) writes any metric, `Term` (`ui/Term.tsx`) is a word that explains itself, `headline.ts` says which numbers a position leads with.
+- **Second half (P5):** the play list (`PlayList.tsx`, order in `list=best|worst`), "Play the season" (`season.ts`; the week it rests on is `to` in the address), week by week (`Trend.tsx`, `trend={metric}`; the dashed line is the average a game for totals and the season's rate for rates) and comparing with one other player (`vs={id}`, same season). A field, a list and a second field follow one choice when they are given the same `state` (`usePlayState`, `ui/field/parts.tsx`).
+- **Comparing:** both sides get the same `extent` and `peak`, worked out from every play of both. Quarterbacks are offered only quarterbacks, everyone else only each other. Only numbers both have are shown. The first player is solid (`--side-a`), the second open (`--side-b`), never color alone.
+- **`PlayerSearch`** (`PlayerSearch.tsx`, matching in `search.ts`) finds a player by name and is ready for the site-wide search (P9).
 - `#/players` itself is still a placeholder until Leaders (P7), so a player page is reached only by a direct link.
 
 ### 10.3 Field charts [F: the `Field` component; O: the pages around it]

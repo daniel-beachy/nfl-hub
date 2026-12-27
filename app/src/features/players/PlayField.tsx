@@ -1,21 +1,29 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { leagueSchema, passPlay, playsFileSchema, runPlay, type PassPlay, type PlaysFile, type RunPlay, type SeasonType } from "../../../../shared/players.ts";
+import { leagueSchema, passPlay, playsFileSchema, runPlay, type League, type PassPlay, type PlaysFile, type RunPlay, type SeasonType } from "../../../../shared/players.ts";
 import { FIELD_VIEWS, setPrefs, usePrefs, type FieldView } from "../../lib/prefs.ts";
 import { useData } from "../../lib/useData.ts";
-import { PassField } from "../../ui/field/PassField.tsx";
+import { PassField, ViewSwitch } from "../../ui/field/PassField.tsx";
 import { passExtent } from "../../ui/field/geometry.ts";
-import { signed } from "../../ui/field/model.ts";
+import { describePass, describeRun, signed } from "../../ui/field/model.ts";
+import { usePlayState } from "../../ui/field/parts.tsx";
 import { passPeak, PassSideView, runPeak, RunSideView } from "../../ui/field/SideView.tsx";
+import { runResult } from "../../ui/field/strips.ts";
 import { Card, Notice, Segmented } from "../../ui/primitives.tsx";
 import { DOWN_LABELS, DOWNS, filtering, NEAR, NEAR_LABELS, NO_FILTERS, passes, readFilters, writeFilters, type Filters } from "./filters.ts";
 import type { FieldKind } from "./headline.ts";
+import { PlayList, SORTS, type ListedPlay, type Sort } from "./PlayList.tsx";
+import { nextWeek, playFrom, weeksOf } from "./season.ts";
 import css from "./Players.module.css";
 
 // A player's plays on the field: which kind (throws, targets, runs), which view, and the
-// situation. All of it is in the address, so a link opens the same picture.
+// situation, with the same plays as a list. A second player gets a field of his own on the
+// same scale. Everything chosen is in the address, so a link opens the same picture.
 
 const KIND_LABELS: Record<FieldKind, string> = { throws: "Throws", targets: "Targets", runs: "Runs" };
+const NOUN = { throws: "throw", targets: "target", runs: "run" } as const;
+/** How long "Play the season" stays on a week. */
+const WEEK_MS = 700;
 
 function Pick<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
@@ -49,26 +57,64 @@ function runSummary(plays: readonly RunPlay[]): string {
   return [`${plays.length} run${plays.length === 1 ? "" : "s"}`, `${yards.toLocaleString("en-US")} yards`, `${(yards / plays.length).toFixed(1)} a run`, `${plays.filter((p) => p.touchdown).length} TD`, `EPA ${signed(plays.reduce((t, p) => t + p.epa, 0) / plays.length)} each`].join(" · ");
 }
 
-export function PlayField({ id, name, season, type, kinds }: { id: string; name: string; season: number; type: SeasonType; kinds: readonly FieldKind[] }) {
-  const file = useData(`players/${season}/plays/${id}.json`, playsFileSchema);
+export interface FieldPlayer { id: string; name: string }
+export interface PlayFieldProps {
+  /** One player, or two to compare. */
+  players: readonly [FieldPlayer] | readonly [FieldPlayer, FieldPlayer];
+  season: number;
+  type: SeasonType;
+  /** What can be shown: with two players, what both have. */
+  kinds: readonly FieldKind[];
+}
+
+export function PlayField({ players, season, type, kinds }: PlayFieldProps) {
+  const [a, b] = players;
+  const first = useData(`players/${season}/plays/${a.id}.json`, playsFileSchema);
+  const second = useData(b ? `players/${season}/plays/${b.id}.json` : null, playsFileSchema);
   const league = useData(`players/${season}/league.json`, leagueSchema);
-  if (kinds.length === 0) return null;
-  if (file === null) return <Card title="On the field"><div className={css.waiting}><Notice title="Loading plays" /></div></Card>;
-  if (file.state !== "ok") {
+  if (kinds.length === 0) {
+    return b ? (
+      <Card title="On the field">
+        <Notice title="Nothing to compare here">{a.name} and {b.name} have no kind of play in common.</Notice>
+      </Card>
+    ) : null;
+  }
+  const files = b ? [first, second] : [first];
+  if (files.some((f) => f === null)) return <Card title="On the field"><div className={css.waiting}><Notice title="Loading plays" /></div></Card>;
+  const bad = files.find((f) => f!.state !== "ok");
+  if (bad) {
     return (
       <Card title="On the field">
-        <Notice tone={file.state === "error" ? "bad" : "neutral"} title="The play list could not be loaded">{file.state === "error" ? file.message : "Nothing has been published for this season yet."}</Notice>
+        <Notice tone={bad.state === "error" ? "bad" : "neutral"} title="The play list could not be loaded">{bad.state === "error" ? bad.message : "Nothing has been published for this season yet."}</Notice>
       </Card>
     );
   }
-  return <Fields key={`${season}|${type}`} file={file.data} label={`${name}, ${season} ${type === "reg" ? "regular season" : "playoffs"}`} type={type} kinds={kinds} league={league?.state === "ok" ? league.data[type] : null} />;
+  const loaded = files.flatMap((f) => (f?.state === "ok" ? [f.data] : []));
+  return <Fields key={`${season}|${type}|${players.map((p) => p.id).join()}`} files={loaded} players={players} note={`${season} ${type === "reg" ? "regular season" : "playoffs"}`} type={type} kinds={kinds} league={league?.state === "ok" ? league.data[type] : null} />;
 }
 
-function Fields({ file, label, type, kinds, league }: { file: PlaysFile; label: string; type: SeasonType; kinds: readonly FieldKind[]; league: { passing: Parameters<typeof PassField>[0]["league"]; rushing: Parameters<typeof RunSideView>[0]["league"] } | null }) {
+/** Every play of one player's season type, by kind. A quarterback's scrambles are counted, not shown. */
+function playsOf(file: PlaysFile, type: SeasonType) {
+  const mine = (p: { game: { seasonType: SeasonType } }) => p.game.seasonType === type;
+  const runs = (file.runs?.plays ?? []).map((t) => runPlay(file, t)).filter(mine);
+  const designed = runs.filter((r) => !r.scramble);
+  return {
+    file,
+    throws: (file.throws?.plays ?? []).map((t) => passPlay(file, t)).filter(mine),
+    targets: (file.targets?.plays ?? []).map((t) => passPlay(file, t)).filter(mine),
+    runs: designed,
+    scrambles: runs.length - designed.length,
+  };
+}
+
+function Fields({ files, players, note, type, kinds, league }: { files: readonly PlaysFile[]; players: readonly FieldPlayer[]; note: string; type: SeasonType; kinds: readonly FieldKind[]; league: League["reg"] | null }) {
   const [params, setParams] = useSearchParams();
   const prefs = usePrefs();
+  const state = usePlayState();
+  const comparing = files.length > 1;
   const kind = kinds.find((k) => k === params.get("plays")) ?? kinds[0]!;
-  const view = FIELD_VIEWS.find((v) => v === params.get("view")) ?? prefs.fieldView;
+  const view = FIELD_VIEWS.find((v) => v === params.get("view")) ?? (comparing ? prefs.fieldViewCompare : prefs.fieldView);
+  const sort: Sort = SORTS.find((s) => s === params.get("list")) ?? "order";
   const search = params.toString();
   const filters = useMemo(() => readFilters(new URLSearchParams(search)), [search]);
   const change = (edit: (p: URLSearchParams) => void) =>
@@ -78,31 +124,95 @@ function Fields({ file, label, type, kinds, league }: { file: PlaysFile; label: 
     }, { replace: true });
   const setFilters = (f: Filters) => change((p) => writeFilters(p, f));
   const setView = (v: FieldView) => {
-    setPrefs({ fieldView: v });
+    setPrefs(comparing ? { fieldViewCompare: v } : { fieldView: v });
     change((p) => p.set("view", v));
   };
 
-  const inType = useCallback((p: { game: { seasonType: SeasonType } }) => p.game.seasonType === type, [type]);
-  const throws = useMemo(() => (file.throws?.plays ?? []).map((t) => passPlay(file, t)).filter(inType), [file, inType]);
-  const targets = useMemo(() => (file.targets?.plays ?? []).map((t) => passPlay(file, t)).filter(inType), [file, inType]);
-  const runs = useMemo(() => (file.runs?.plays ?? []).map((t) => runPlay(file, t)).filter(inType), [file, inType]);
-  const targetScale = useMemo(() => ({ extent: passExtent(targets.flatMap((p) => p.airYards ?? [])), peak: passPeak(targets) }), [targets]);
-  const designed = useMemo(() => runs.filter((r) => !r.scramble), [runs]);
-  const runScale = useMemo(() => runPeak(designed), [designed]);
+  const sides = useMemo(() => files.map((f, i) => ({ ...playsOf(f, type), key: f.id, name: players[i]!.name })), [files, players, type]);
+  // One scale for every side, worked out from every play: a filter or a second player never bends it.
+  const passScale = useMemo(() => {
+    if (kind === "runs") return null;
+    const each = sides.map((s) => s[kind]);
+    return { extent: passExtent(each.flat().flatMap((p) => p.airYards ?? [])), peak: Math.max(...each.map(passPeak)) };
+  }, [sides, kind]);
+  const runScale = useMemo(() => (kind === "runs" ? Math.max(...sides.map((s) => runPeak(s.runs))) : 1), [sides, kind]);
 
-  const on = filtering(filters);
-  const show = useCallback((p: PassPlay | RunPlay) => passes(filters, p), [filters]);
-  const shownTargets = useMemo(() => targets.filter(show), [targets, show]);
-  const shownRuns = useMemo(() => designed.filter(show), [designed, show]);
-  const scrambles = runs.length - designed.length;
+  // The weeks he played, and the season played back: the last week shown while it runs, or
+  // while the slider moves. It goes into the address as `to` when it comes to rest.
+  const weeks = useMemo(() => weeksOf(files, type), [files, type]);
+  const first = weeks[0]?.week ?? null;
+  const last = weeks.at(-1)?.week ?? null;
+  const [through, setThrough] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const range = useMemo(() => weeks.map((w) => w.week).filter((w) => filters.from === null || w >= filters.from), [weeks, filters.from]);
+  const rest = through === last ? null : through;
+  if (through !== null && !playing && rest === filters.to) setThrough(null);
+  useEffect(() => {
+    if (through === null) return;
+    const id = setTimeout(() => {
+      const next = playing ? nextWeek(range, through) : null;
+      if (next !== null) setThrough(next);
+      else if (playing) setPlaying(false);
+      else setParams((p) => {
+        writeFilters(p, { ...readFilters(p), to: rest });
+        return p;
+      }, { replace: true });
+    }, playing ? WEEK_MS : 250);
+    return () => clearTimeout(id);
+  }, [through, playing, range, rest, setParams]);
+  const play = () => {
+    if (playing) return setPlaying(false);
+    setThrough(playFrom(range, through ?? filters.to));
+    setPlaying(true);
+  };
+  /** A choice of weeks by hand ends the playback. */
+  const setWeeks = (f: Filters) => {
+    setPlaying(false);
+    setThrough(null);
+    setFilters(f);
+  };
 
-  const games = file.games.filter((g) => g.seasonType === type);
-  const weeks = games.map((g) => ({ value: String(g.week), label: `Week ${g.week} ${g.home ? "vs" : "at"} ${g.opponent}` }));
-  const first = weeks[0]?.value ?? "";
-  const last = weeks.at(-1)?.value ?? "";
+  const now = useMemo(() => (through === null ? filters : { ...filters, to: through }), [filters, through]);
+  const on = filtering(now);
+  const show = useCallback((p: PassPlay | RunPlay) => passes(now, p), [now]);
+  const shown = useMemo(() => sides.map((s) => ({ throws: s.throws.filter(show), targets: s.targets.filter(show), runs: s.runs.filter(show) })), [sides, show]);
+
+  // The list holds what the field shows: the same filters, and the results left switched on.
+  const everyPlay = useMemo(
+    () =>
+      sides.flatMap((s, i): ListedPlay[] =>
+        kind === "runs"
+          ? s.runs.map((p, n) => ({ key: `${i}-${n}`, play: p, text: { ...describeRun(p), ...(comparing ? {} : { who: "" }) }, result: runResult(p) }))
+          : s[kind].map((p, n) => {
+              // On one man's own page his name on every row says nothing: only the other man is named.
+              const other = kind === "throws" ? p.receiver && `To ${p.receiver.name}` : `From ${p.passer.name}`;
+              return { key: `${i}-${n}`, play: p, text: { ...describePass(p), ...(comparing ? {} : { who: other ?? "" }) }, result: p.result };
+            }),
+      ).sort((a, b) => a.play.game.week - b.play.game.week), // stable: one player's plays stay in order within a week
+    [sides, kind, comparing],
+  );
+  const { hidden } = state;
+  const listed = useMemo(() => everyPlay.filter((x) => show(x.play) && !hidden.has(x.result)), [everyPlay, show, hidden]);
+
   // The address may name a week he did not play: show the nearest one he did, inside the range asked for.
-  const fromShown = weeks.find((w) => filters.from === null || Number(w.value) >= filters.from)?.value ?? last;
-  const toShown = weeks.findLast((w) => filters.to === null || Number(w.value) <= filters.to)?.value ?? first;
+  const fromShown = range[0] ?? last;
+  const toShown = weeks.findLast((w) => now.to === null || w.week <= now.to)?.week ?? first;
+  const options = weeks.map((w) => ({ value: String(w.week), label: w.label }));
+
+  const fieldOf = (i: number) => {
+    const s = sides[i]!;
+    const mine = shown[i]!;
+    const label = `${s.name}, ${note}`;
+    const leftOut = on ? undefined : s.file[kind]?.leftOut[type];
+    if (kind === "runs") return <RunSideView label={label} plays={mine.runs} peak={runScale} league={on ? null : league?.rushing} leftOut={leftOut} state={state} />;
+    if (kind === "targets") return <PassSideView label={label} noun="target" plays={mine.targets} {...passScale!} league={on ? null : league?.passing} leftOut={leftOut} state={state} />;
+    // Compared, a field from above has no league shading: two players would each need their own switch.
+    const passing = on || (comparing && view !== "side") ? null : league?.passing;
+    return <PassField label={label} plays={s.throws} show={on ? show : undefined} view={view} onView={comparing ? undefined : setView} {...passScale!} league={passing} leftOut={leftOut} state={state} />;
+  };
+  const summaryOf = (i: number) => (kind === "runs" ? runSummary(shown[i]!.runs) : passSummary(shown[i]![kind], NOUN[kind]));
+  const scrambled = sides.filter((s) => s.scrambles > 0);
+  const upright = kind !== "throws" || view === "side";
 
   return (
     <Card title="On the field" actions={kinds.length > 1 ? <Segmented label="Plays" options={kinds.map((k) => ({ value: k, label: KIND_LABELS[k] }))} value={kind} onChange={(k) => change((p) => (k === kinds[0] ? p.delete("plays") : p.set("plays", k)))} /> : undefined}>
@@ -111,23 +221,72 @@ function Fields({ file, label, type, kinds, league }: { file: PlaysFile; label: 
         <Pick label="Where" value={filters.near} options={NEAR.map((n) => ({ value: n, label: NEAR_LABELS[n] }))} onChange={(near) => setFilters({ ...filters, near })} />
         {weeks.length > 1 && (
           <>
-            <Pick label="From" value={fromShown} options={weeks.filter((w) => Number(w.value) <= Number(toShown))} onChange={(w) => setFilters({ ...filters, from: w === first ? null : Number(w) })} />
-            <Pick label="To" value={toShown} options={weeks.filter((w) => Number(w.value) >= Number(fromShown))} onChange={(w) => setFilters({ ...filters, to: w === last ? null : Number(w) })} />
+            <Pick label="From" value={String(fromShown)} options={options.filter((w) => Number(w.value) <= toShown!)} onChange={(w) => setWeeks({ ...now, from: Number(w) === first ? null : Number(w) })} />
+            <Pick label="To" value={String(toShown)} options={options.filter((w) => Number(w.value) >= fromShown!)} onChange={(w) => setWeeks({ ...now, to: Number(w) === last ? null : Number(w) })} />
           </>
         )}
         {on && (
-          <button type="button" className={css.clear} onClick={() => setFilters(NO_FILTERS)}>
+          <button type="button" className={css.quiet} onClick={() => setWeeks(NO_FILTERS)}>
             Clear filters
           </button>
         )}
       </div>
-      <p className={css.summary} role="status">
-        {kind === "throws" ? passSummary(throws.filter(show), "throw") : kind === "targets" ? passSummary(shownTargets, "target") : runSummary(shownRuns)}
-      </p>
-      {kind === "throws" && <PassField label={label} plays={throws} show={on ? show : undefined} view={view} onView={setView} league={on ? null : league?.passing} leftOut={on ? undefined : file.throws?.leftOut[type]} />}
-      {kind === "targets" && <PassSideView label={label} noun="target" plays={shownTargets} extent={targetScale.extent} peak={targetScale.peak} league={on ? null : league?.passing} leftOut={on ? undefined : file.targets?.leftOut[type]} />}
-      {kind === "runs" && <RunSideView label={label} plays={shownRuns} peak={runScale} league={on ? null : league?.rushing} leftOut={on ? undefined : file.runs?.leftOut[type]} />}
-      {kind === "runs" && scrambles > 0 && <p className={css.note}>Called runs only. {scrambles === 1 ? "One scramble is" : `${scrambles} scrambles are`} left out here and counted in the carries above.</p>}
+      {range.length > 1 && (
+        <div className={css.playback} role="group" aria-label="Play the season">
+          <button type="button" className={css.quiet} onClick={play}>
+            {playing ? "❚❚ Pause" : `▶ Play the ${type === "reg" ? "season" : "playoffs"}`}
+          </button>
+          <input
+            type="range" min={0} max={range.length - 1} value={Math.max(0, range.indexOf(toShown!))} aria-label="Through week" aria-valuetext={`Week ${toShown}`}
+            onChange={(e) => {
+              setPlaying(false);
+              setThrough(range[Number(e.target.value)]!);
+            }}
+          />
+          <output>Through week {toShown}</output>
+        </div>
+      )}
+      {!comparing ? (
+        <>
+          {/* Quiet while the season plays: a screen reader would read a new line every week. */}
+          <p className={css.summary} role="status" aria-live={playing ? "off" : "polite"}>
+            {summaryOf(0)}
+          </p>
+          <div className={css.fieldAndList}>
+            {fieldOf(0)}
+            <PlayList noun={NOUN[kind]} plays={listed} state={state} sort={sort} onSort={(s) => change((p) => (s === "order" ? p.delete("list") : p.set("list", s)))} />
+          </div>
+        </>
+      ) : (
+        <>
+          {kind === "throws" && (
+            <div className={css.switch}>
+              <ViewSwitch view={view} onView={setView} />
+            </div>
+          )}
+          <div className={css.pair} data-stacked={upright}>
+            {sides.map((s, i) => (
+              <section key={s.key} aria-label={s.name}>
+                <h3>
+                  <span className={css.key} data-side={i} aria-hidden="true" />
+                  {s.name}
+                </h3>
+                <p className={css.summary} role="status" aria-live={playing ? "off" : "polite"}>
+                  {summaryOf(i)}
+                </p>
+                {fieldOf(i)}
+              </section>
+            ))}
+          </div>
+          <p className={css.note}>Both on one scale: a yard is as wide and a {NOUN[kind]} as large for one as for the other. Results switched off for one are off for both.</p>
+          <PlayList noun={NOUN[kind]} plays={listed} state={state} sort={sort} onSort={(s) => change((p) => (s === "order" ? p.delete("list") : p.set("list", s)))} />
+        </>
+      )}
+      {kind === "runs" && scrambled.length > 0 && (
+        <p className={css.note}>
+          Called runs only. {scrambled.map((s) => `${comparing ? `${s.name}'s ` : ""}${s.scrambles === 1 ? "one scramble is" : `${s.scrambles} scrambles are`}`).join(" and ").replace(/^o/, "O")} left out here and counted in the carries above.
+        </p>
+      )}
       {on && <p className={css.note}>League numbers cover every play, so they are hidden while a filter is on.</p>}
     </Card>
   );
