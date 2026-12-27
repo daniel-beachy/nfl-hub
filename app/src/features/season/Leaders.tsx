@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { LEADER_CATEGORIES, seasonLeadersSchema, type LeaderCategoryId, type SeasonLeaders } from "../../../../shared/leaders.ts";
 import { loadData, type Loaded } from "../../lib/data.ts";
 import { usePrefs } from "../../lib/prefs.ts";
@@ -8,6 +9,7 @@ import { useChartView } from "../../ui/chart/useChartView.ts";
 import { Card, Grid, Notice } from "../../ui/primitives.tsx";
 import { teamColor } from "../../ui/theme.ts";
 import chartCss from "../../ui/chart/TeamMetricChart.module.css";
+import { usePlayerLinks } from "../players/links.ts";
 import css from "./Leaders.module.css";
 
 // Stat leaders (plan 8.1, M1-8): the top 10 per category as cards, and one category's
@@ -76,6 +78,7 @@ function Race({ data }: { data: SeasonLeaders }) {
 }
 
 function Lists({ data }: { data: SeasonLeaders }) {
+  const { byId } = usePlayerLinks(data.season);
   const { theme, favoriteTeam } = usePrefs();
   return (
     <Grid min={18}>
@@ -87,7 +90,7 @@ function Lists({ data }: { data: SeasonLeaders }) {
               {data.categories[c.id]!.map((l) => (
                 <li key={l.playerId} data-favorite={l.team !== null && l.team === favoriteTeam}>
                   <span className={css.swatch} style={l.team ? { background: teamColor(l.team, theme) } : undefined} />
-                  <span className={css.name}>{l.name}</span>
+                  <span className={css.name}>{byId(l.playerId) ? <Link to={byId(l.playerId)!}>{l.name}</Link> : l.name}</span>
                   <span className={css.meta}>
                     {l.team ?? ""} {l.position ?? ""}
                   </span>

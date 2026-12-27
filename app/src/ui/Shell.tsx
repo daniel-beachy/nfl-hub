@@ -4,6 +4,7 @@ import { setPrefs, usePrefs } from "../lib/prefs.ts";
 import { LiveIcon, MoonIcon, PlayersIcon, SeasonIcon, SunIcon } from "./icons.tsx";
 import { TeamPicker } from "./TeamPicker.tsx";
 import { useApplyTheme } from "./theme.ts";
+import { ScrollMemory } from "./ScrollMemory.tsx";
 import css from "./Shell.module.css";
 
 // The frame around every page: brand, the three areas, favorite team and theme.
@@ -31,7 +32,16 @@ export function Shell() {
   useApplyTheme();
   return (
     <div className={css.shell}>
-      <a href="#main" className={css.skip}>
+      <ScrollMemory />
+      <a
+        href="#main"
+        className={css.skip}
+        onClick={(e) => {
+          // The part after # is the page's address here: following the link would leave the page.
+          e.preventDefault();
+          document.getElementById("main")?.focus();
+        }}
+      >
         Skip to content
       </a>
       <header className={css.topbar}>

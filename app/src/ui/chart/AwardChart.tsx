@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import type { AwardMarket, SeriesSourceId } from "../../../../shared/ids.ts";
 import type { SeasonSeries } from "../../../../shared/series.ts";
 import { setSourcePref, usePrefs } from "../../lib/prefs.ts";
@@ -25,12 +26,14 @@ export interface AwardChartProps {
   daily: SeasonSeries;
   weekly?: SeasonSeries | null;
   height?: number;
+  /** The page of a candidate, null for one without (a coach, a defender). */
+  linkFor?: (name: string, team: string | null) => string | null;
 }
 
 /** True when any source has an award value for this market in the file (so a page can leave the chart out). */
 export const hasAward = (file: SeasonSeries, market: AwardMarket) => Object.values(file.awards[market] ?? {}).some((b) => b.candidates.some((c) => c.values.some((v) => v != null)));
 
-export function AwardChart({ title, market, daily, weekly, height = 260 }: AwardChartProps) {
+export function AwardChart({ title, market, daily, weekly, height = 260, linkFor }: AwardChartProps) {
   const view = useChartView();
   const { theme, favoriteTeam, sources } = usePrefs();
   const prefKey = `award:${market}`;
@@ -102,6 +105,10 @@ export function AwardChart({ title, market, daily, weekly, height = 260 }: Award
             <span className={css.chipValue}>{last ? formatPercent(last[1]) : "–"}</span>
           </button>
         ))}
+        {shown.map(({ c }) => {
+          const to = view.isolated.includes(c.name) ? linkFor?.(c.name, c.team) : null;
+          return to && <Link key={`open ${c.name}`} className={css.open} to={to}>{c.name}&apos;s page</Link>;
+        })}
         {view.isolated.length > 0 && (
           <button type="button" className={css.clear} onClick={view.clearIsolated}>
             Show all

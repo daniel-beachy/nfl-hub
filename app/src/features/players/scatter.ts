@@ -1,6 +1,7 @@
 import { METRIC_BY_ID, METRICS, type LeaderRow, type MetricGroup, type MetricId, type PositionGroup } from "../../../../shared/players.ts";
 import { formatMetric } from "../../lib/metrics.ts";
 import { averageOf } from "./leaders.ts";
+import { withoutSuffix } from "./search.ts";
 
 // The leaders as a plot: two numbers, a dot for each qualified player, and names on those
 // farthest from the average. The address holds the axes (?show=plot&x=cpoe&y=epaPerDropback).
@@ -32,9 +33,8 @@ export function readAxes(p: URLSearchParams, group: PositionGroup, rows: readonl
 
 export interface Dot { row: LeaderRow; x: number; y: number; /** The name on the plot: the last one, with an initial when two share it. */ short: string; /** How far from the average, in standard deviations of both numbers. */ far: number }
 
-const SUFFIX = /\s+(Jr\.?|Sr\.?|I{2,3}|IV|V)$/;
 const parts = (name: string) => {
-  const [first = "", ...rest] = name.replace(SUFFIX, "").split(" ");
+  const [first = "", ...rest] = withoutSuffix(name).split(" ");
   return rest.length ? { first, last: rest.join(" ") } : { first: "", last: first };
 };
 export function shortNames(names: readonly string[]): string[] {

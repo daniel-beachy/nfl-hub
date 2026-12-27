@@ -1,15 +1,16 @@
-import { memo, useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
-import { Link, useSearchParams } from "react-router";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { Link, useLocation } from "react-router";
 import { METRIC_BY_ID, playerIndexSchema, playerLeadersSchema, POSITION_GROUPS, QUALIFY, stripsSchema, type LeaderRow, type LeaderTable, type MetricId, type PassStrip, type PlayerLeaders, type PositionGroup, type RunStrip, type SeasonType, type Strips } from "../../../../shared/players.ts";
 import { formatMetric } from "../../lib/metrics.ts";
+import { useAddress } from "../../lib/useAddress.ts";
 import { usePrefs } from "../../lib/prefs.ts";
 import { useData } from "../../lib/useData.ts";
-
-import { SmallStrip } from "../../ui/field/SideView.tsx";
+import { SmallStrip, stripRoom } from "../../ui/field/SideView.tsx";
 import { PASS_EXTENT, RUN_EXTENT, smallPeak, xAt } from "../../ui/field/strips.ts";
 import { Notice, PageHeader, Segmented } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
 import { useDocumentTitle } from "../live/parts.tsx";
+import { Around } from "./Around.tsx";
 import { averageOf, barText, formatAverage, ranked, readChoice, SET_LABELS, setsOf, sortBy, type Choice, type ColumnSet, type Ranked } from "./leaders.ts";
 import { Scatter } from "./Scatter.tsx";
 import { SeasonSelect, TypeSwitch } from "./parts.tsx";
@@ -22,7 +23,7 @@ import css from "./Leaders.module.css";
 const PLURAL: Record<PositionGroup, string> = { QB: "quarterbacks", RB: "running backs", WR: "wide receivers", TE: "tight ends" };
 
 export function LeadersPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddress();
   const index = useData("players/index.json", playerIndexSchema);
   const seasons = index?.state === "ok" ? [...index.data.seasons].sort((a, b) => b - a) : [];
   const season = (Number(params.get("season")) || null) ?? seasons[0] ?? null;
@@ -42,6 +43,7 @@ export function LeadersPage() {
   const failed = [file, season === null ? index : null].find((f) => f?.state === "error");
   return (
     <>
+      <Around home players={index?.state === "ok" ? index.data.players : index === null ? null : []} season={season} />
       <PageHeader title="Players" note="Who leads at each position, and where the ball goes.">
         {season !== null && <SeasonSelect season={season} seasons={seasons} onChange={(s) => set("season", String(s))} />}
         {data?.post && <TypeSwitch type={type} onChange={(t) => set("type", t === "post" ? "post" : null)} />}
@@ -53,7 +55,7 @@ export function LeadersPage() {
       ) : data ? (
         <div className={shared.stack}>
           {type !== wanted && <Notice title={`No playoff games in ${data.season}`}>Showing the regular season.</Notice>}
-          <Leaders data={data} table={data[type]!} type={type} strips={strips?.state === "ok" ? strips.data : null} />
+          <Leaders data={data} table={data[type]!} type={type} strips={strips?.state === "ok" ? strips.data : null} waiting={strips === null} />
         </div>
       ) : (
         <div className={shared.loading}>
@@ -66,8 +68,8 @@ export function LeadersPage() {
 
 const stripsOf = (s: Strips | null, type: SeasonType, group: PositionGroup): Record<string, PassStrip | RunStrip> => s?.[type]?.[group === "QB" ? "passing" : group === "RB" ? "rushing" : "receiving"] ?? {};
 
-function Leaders({ data, table, type, strips }: { data: PlayerLeaders; table: LeaderTable; type: SeasonType; strips: Strips | null }) {
-  const [params, setParams] = useSearchParams();
+function Leaders({ data, table, type, strips, waiting }: { data: PlayerLeaders; table: LeaderTable; type: SeasonType; strips: Strips | null; /** The drawings are still loading: keep their room. */ waiting: boolean }) {
+  const [params, setParams] = useAddress();
   const box = useRef<HTMLDivElement>(null);
   const choice = useMemo(() => readChoice(params, table.rows), [params, table]);
   const { group, sort, everyone } = choice;
@@ -103,7 +105,7 @@ function Leaders({ data, table, type, strips }: { data: PlayerLeaders; table: Le
     box.current?.scrollTo({ top: 0, left: 0 });
   };
   const onSort = (id: MetricId) => {
-    change((p) => sortBy(p, choice, id));
+    change((p) => sortBy(p, readChoice(p, table.rows), id));
     top();
   };
   const counted = METRIC_BY_ID[QUALIFY[group].metric].label.toLowerCase();
@@ -146,7 +148,7 @@ function Leaders({ data, table, type, strips }: { data: PlayerLeaders; table: Le
             {metric.description}
           </p>
           {rows.length ? (
-            <Table box={box} rows={rows} choice={choice} table={table} strips={byId} peak={peak} query={query} onSort={onSort} />
+            <Table box={box} rows={rows} choice={choice} table={table} strips={byId} waiting={waiting} peak={peak} query={query} onSort={onSort} />
           ) : (
             <Notice title={`No ${PLURAL[group]} have played enough yet`}>Choose All to see everyone who has played.</Notice>
           )}
@@ -190,23 +192,34 @@ function Scale({ runs }: { runs: boolean }) {
   );
 }
 
-function Table({ box, rows, choice, table, strips, peak, query, onSort }: {
-  box: RefObject<HTMLDivElement | null>; rows: readonly Ranked[]; choice: Choice; table: LeaderTable; strips: Record<string, PassStrip | RunStrip>; peak: number; query: string; onSort: (id: MetricId) => void;
+/** Where each visit left the table, by the history entry. */
+const places = new Map<string, { top: number; left: number }>();
+
+function Table({ box, rows, choice, table, strips, waiting, peak, query, onSort }: {
+  box: RefObject<HTMLDivElement | null>; rows: readonly Ranked[]; choice: Choice; table: LeaderTable; strips: Record<string, PassStrip | RunStrip>; waiting: boolean; peak: number; query: string; onSort: (id: MetricId) => void;
 }) {
   const { group, columns, sort, dir } = choice;
   const { colorOf } = useTeamColors();
   const { favoriteTeam } = usePrefs();
-  // A link can sort by a column that is off the side: bring it in, once.
+  const { key } = useLocation();
+  const [cameTo] = useState(key);
+  // Going back lands on the row it was left at. A link can sort by a column that is off the
+  // side: bring it in, once.
   useEffect(() => {
     const el = box.current;
+    const was = places.get(cameTo);
+    if (was) {
+      el?.scrollTo(was); // not returned: newer browsers give a promise, which is no cleanup
+      return;
+    }
     const [name, on] = [el?.querySelector("thead th"), el?.querySelector("thead [aria-sort]")];
     if (!el || !name || !on) return;
     const [b, n, c] = [el, name, on].map((x) => x.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
     if (c.right > b.right) el.scrollBy({ left: c.left - n.right });
-  }, [box]);
+  }, [box, cameTo]);
   return (
     // Its own scrolling box, so the names stay at the side and the heads on top.
-    <div ref={box} className={css.box} role="region" aria-label={`Leaders, ${PLURAL[group]}, ${SET_LABELS[choice.set].toLowerCase()}`} tabIndex={0}>
+    <div ref={box} className={css.box} role="region" aria-label={`Leaders, ${PLURAL[group]}, ${SET_LABELS[choice.set].toLowerCase()}`} tabIndex={0} onScroll={(e) => places.set(key, { top: e.currentTarget.scrollTop, left: e.currentTarget.scrollLeft })}>
       <table className={css.table}>
         <thead>
           <tr>
@@ -229,7 +242,7 @@ function Table({ box, rows, choice, table, strips, peak, query, onSort }: {
         </thead>
         <tbody>
           {rows.map(({ row, place }) => (
-            <Row key={row.id} row={row} place={place} columns={columns} sort={sort} strip={strips[row.id] ?? null} peak={peak} query={query} color={colorOf(row.team)} favorite={row.team === favoriteTeam} />
+            <Row key={row.id} row={row} place={place} columns={columns} sort={sort} strip={strips[row.id] ?? null} room={waiting && row.qualified ? stripRoom(group) : 0} peak={peak} query={query} color={colorOf(row.team)} favorite={row.team === favoriteTeam} />
           ))}
         </tbody>
         <tfoot>
@@ -246,7 +259,7 @@ function Table({ box, rows, choice, table, strips, peak, query, onSort }: {
   );
 }
 
-const Row = memo(function Row({ row, place, columns, sort, strip, peak, query, color, favorite }: { row: LeaderRow; place: number | null; columns: readonly MetricId[]; sort: MetricId; strip: PassStrip | RunStrip | null; peak: number; query: string; color: string; favorite: boolean }) {
+const Row = memo(function Row({ row, place, columns, sort, strip, room, peak, query, color, favorite }: { row: LeaderRow; place: number | null; columns: readonly MetricId[]; sort: MetricId; strip: PassStrip | RunStrip | null; /** Height to keep for a drawing on its way. */ room: number; peak: number; query: string; color: string; favorite: boolean }) {
   return (
     <tr data-favorite={favorite}>
       <th scope="row" aria-label={row.name}>
@@ -261,7 +274,7 @@ const Row = memo(function Row({ row, place, columns, sort, strip, peak, query, c
               </small>
             </span>
           </span>
-          {strip && <SmallStrip strip={strip} peak={peak} name={row.name} />}
+          {strip ? <SmallStrip strip={strip} peak={peak} name={row.name} /> : room > 0 && <span style={{ height: room }} />}
         </span>
       </th>
       {columns.map((id) => {

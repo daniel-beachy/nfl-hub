@@ -64,6 +64,9 @@
   white-space: nowrap;
   font-weight: 600;
 }
+.name a {
+  color: inherit; /* the favorite team's color stays */
+}
 .meta {
   color: var(--text-faint);
   font-size: var(--text-xs);

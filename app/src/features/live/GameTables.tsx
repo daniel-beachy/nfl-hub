@@ -1,12 +1,15 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import type { TeamId } from "../../../../shared/teams.ts";
 import type { BoxPlayerGroup } from "../../lib/espn/game.ts";
 import type { GameView } from "../../lib/espn/timeshift.ts";
 import { Badge, Card, Notice, Segmented } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
+import { usePlayerLinks, type PlayerLinks } from "../players/links.ts";
 import { pct, playerEpa, playText, signed, type Analysis, type PlayRow, type TeamSummary } from "./analysis.ts";
 import { Explain } from "./Explain.tsx";
 import type { StatId } from "./explainers.ts";
+import { seasonOf } from "./parts.tsx";
 import css from "./Live.module.css";
 
 // The game page's lists and tables (plan 9.1): play feed, drives, team comparison and box
@@ -230,6 +233,7 @@ export function BoxScore({ view, analysis }: { view: GameView; analysis: Analysi
   const team = side === "away" ? view.away : view.home;
   const box = view.box.state === "ok" ? view.box.box : null;
   const epa = useMemo(() => (box && analysis.hasEpa ? playerEpa(analysis.rows, box.players) : null), [box, analysis]);
+  const { byEspn } = usePlayerLinks(box ? seasonOf(view.kickoff) : null);
   const groups = box?.players.filter((g) => g.team === team) ?? [];
   const main = MAIN_GROUPS.map((n) => groups.find((g) => g.name === n)).filter((g): g is BoxPlayerGroup => !!g);
   const other = groups.filter((g) => !(MAIN_GROUPS as readonly string[]).includes(g.name));
@@ -258,13 +262,13 @@ export function BoxScore({ view, analysis }: { view: GameView; analysis: Analysi
               </p>
             )}
             {main.map((g) => (
-              <PlayerTable key={g.name} group={g} epa={epa} />
+              <PlayerTable key={g.name} group={g} epa={epa} byEspn={byEspn} />
             ))}
             {other.length > 0 && (
               <details className={css.moreBox}>
                 <summary>Defense and special teams</summary>
                 {other.map((g) => (
-                  <PlayerTable key={g.name} group={g} epa={null} />
+                  <PlayerTable key={g.name} group={g} epa={null} byEspn={byEspn} />
                 ))}
               </details>
             )}
@@ -275,7 +279,7 @@ export function BoxScore({ view, analysis }: { view: GameView; analysis: Analysi
   );
 }
 
-function PlayerTable({ group, epa }: { group: BoxPlayerGroup; epa: ReturnType<typeof playerEpa> | null }) {
+function PlayerTable({ group, epa, byEspn }: { group: BoxPlayerGroup; epa: ReturnType<typeof playerEpa> | null; byEspn: PlayerLinks["byEspn"] }) {
   const col = epa && group.name === "passing" ? { label: "EPA/db", n: "dropbacks", sum: "dropbackEpa" } : epa && group.name === "rushing" ? { label: "EPA/car", n: "carries", sum: "carryEpa" } : epa && group.name === "receiving" ? { label: "EPA/tgt", n: "targets", sum: "targetEpa" } : null;
   return (
     <div className={css.tableWrap} tabIndex={0} role="region" aria-label={`${GROUP_NAMES[group.name] ?? group.name}, scrolls sideways`}>
@@ -298,7 +302,7 @@ function PlayerTable({ group, epa }: { group: BoxPlayerGroup; epa: ReturnType<ty
             const n = e ? (e[col.n as keyof typeof e] as number) : 0;
             return (
               <tr key={p.id}>
-                <th scope="row">{p.name}</th>
+                <th scope="row">{byEspn(p.id) ? <Link to={byEspn(p.id)!}>{p.name}</Link> : p.name}</th>
                 {p.stats.map((s, i) => (
                   <td key={i}>{s}</td>
                 ))}

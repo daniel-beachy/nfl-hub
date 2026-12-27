@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
 import { leagueSchema, passPlay, playsFileSchema, runPlay, type League, type PassPlay, type PlaysFile, type RunPlay, type SeasonType } from "../../../../shared/players.ts";
+import { useAddress } from "../../lib/useAddress.ts";
 import { FIELD_VIEWS, setPrefs, usePrefs, type FieldView } from "../../lib/prefs.ts";
 import { useData } from "../../lib/useData.ts";
 import { PassField, ViewSwitch } from "../../ui/field/PassField.tsx";
@@ -120,7 +120,7 @@ export interface FieldCardProps {
 }
 /** The card itself, for whoever has the files. Give it a new key for another season, season type or player. */
 export function FieldCard({ files, players, note, type, kinds, league, team = false }: FieldCardProps) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddress();
   const prefs = usePrefs();
   const state = usePlayState();
   const comparing = files.length > 1;
@@ -134,7 +134,7 @@ export function FieldCard({ files, players, note, type, kinds, league, team = fa
       edit(p);
       return p;
     }, { replace: true });
-  const setFilters = (f: Filters) => change((p) => writeFilters(p, f));
+  const setFilters = (f: Partial<Filters>) => change((p) => writeFilters(p, { ...readFilters(p), ...f }));
   const setView = (v: FieldView) => {
     setPrefs(comparing ? { fieldViewCompare: v } : { fieldView: v });
     change((p) => p.set("view", v));
@@ -177,11 +177,11 @@ export function FieldCard({ files, players, note, type, kinds, league, team = fa
     setThrough(playFrom(range, through ?? filters.to));
     setPlaying(true);
   };
-  /** A choice of weeks by hand ends the playback. */
-  const setWeeks = (f: Filters) => {
+  /** A choice of weeks by hand ends the playback, which leaves the last week where it had got to. */
+  const setWeeks = (f: Partial<Filters>) => {
     setPlaying(false);
     setThrough(null);
-    setFilters(f);
+    setFilters({ ...(through === null ? {} : { to: through }), ...f });
   };
 
   // On a team's field: whoever threw, caught or ran in plays of this kind, most plays first.
@@ -248,12 +248,12 @@ export function FieldCard({ files, players, note, type, kinds, league, team = fa
   return (
     <Card title="On the field" actions={kinds.length > 1 ? <Segmented label="Plays" options={kinds.map((k) => ({ value: k, label: KIND_LABELS[k] }))} value={kind} onChange={(k) => change((p) => (k === kinds[0] ? p.delete("plays") : p.set("plays", k)))} /> : undefined}>
       <div className={css.filters} role="group" aria-label="Which plays">
-        <Pick label="Down" value={filters.down} options={DOWNS.map((d) => ({ value: d, label: DOWN_LABELS[d] }))} onChange={(down) => setFilters({ ...filters, down })} />
-        <Pick label="Where" value={filters.near} options={NEAR.map((n) => ({ value: n, label: NEAR_LABELS[n] }))} onChange={(near) => setFilters({ ...filters, near })} />
+        <Pick label="Down" value={filters.down} options={DOWNS.map((d) => ({ value: d, label: DOWN_LABELS[d] }))} onChange={(down) => setFilters({ down })} />
+        <Pick label="Where" value={filters.near} options={NEAR.map((n) => ({ value: n, label: NEAR_LABELS[n] }))} onChange={(near) => setFilters({ near })} />
         {weeks.length > 1 && (
           <>
-            <Pick label="From" value={String(fromShown)} options={options.filter((w) => Number(w.value) <= toShown!)} onChange={(w) => setWeeks({ ...now, from: Number(w) === first ? null : Number(w) })} />
-            <Pick label="To" value={String(toShown)} options={options.filter((w) => Number(w.value) >= fromShown!)} onChange={(w) => setWeeks({ ...now, to: Number(w) === last ? null : Number(w) })} />
+            <Pick label="From" value={String(fromShown)} options={options.filter((w) => Number(w.value) <= toShown!)} onChange={(w) => setWeeks({ from: Number(w) === first ? null : Number(w) })} />
+            <Pick label="To" value={String(toShown)} options={options.filter((w) => Number(w.value) >= fromShown!)} onChange={(w) => setWeeks({ to: Number(w) === last ? null : Number(w) })} />
           </>
         )}
         {people.length > 0 && (

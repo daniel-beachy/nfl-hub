@@ -433,7 +433,7 @@ Missing inputs degrade per metric: if Next Gen Stats is unavailable, those colum
 - **Shared pieces:** `useData(path, schema)` loads one file, `formatMetric` (`lib/metrics.ts`) writes any metric, `Term` (`ui/Term.tsx`) is a word that explains itself, `headline.ts` says which numbers a position leads with.
 - **Second half (P5):** the play list (`PlayList.tsx`, order in `list=best|worst`), "Play the season" (`season.ts`; the week it rests on is `to` in the address), week by week (`Trend.tsx`, `trend={metric}`; the dashed line is the average a game for totals and the season's rate for rates) and comparing with one other player (`vs={id}`, same season). A field, a list and a second field follow one choice when they are given the same `state` (`usePlayState`, `ui/field/parts.tsx`).
 - **Comparing:** both sides get the same `extent` and `peak`, worked out from every play of both. Quarterbacks are offered only quarterbacks, everyone else only each other. Only numbers both have are shown. The first player is solid (`--side-a`), the second open (`--side-b`), never color alone.
-- **`PlayerSearch`** (`PlayerSearch.tsx`, matching in `search.ts`) finds a player by name and is ready for the site-wide search (P9).
+- **`PlayerSearch`** (`PlayerSearch.tsx`, matching in `search.ts`) finds a player by name.
 
 **The team page is built (P6, `TeamPage.tsx`, `#/players/team/{id}`).** Quarterbacks (with the weeks each one threw), runners and receivers side by side, and the player page's field card (`FieldCard`, with `team`) on the team's play list, where one man is picked out with `who={id}`.
 
@@ -447,6 +447,8 @@ Missing inputs degrade per metric: if Next Gen Stats is unavailable, those colum
 - **The table scrolls in its own box,** so names, heads and the average stay in sight. A column nobody at the position has a number for is not there.
 
 **The leaders plot is built (P8, `Scatter.tsx`, `#/players?show=plot`).** A dot for each qualified player at two chosen numbers (`x` and `y` in the address, left out when they are the position's usual two, `DEFAULT_AXES` in `scatter.ts`), dashed lines at `averageOf`, and names on those farthest from the average. `placeNames` puts a name only where it covers no dot, name or line label, so fewer names show on a phone. One color for every dot, with a ring for the favorite team: 32 team colors can't be told apart. A dot, or the stepper, reads one player and links to his page.
+
+**Getting around (P9).** `Around` is the row on top of every Players page: back to the leaders, find a player, go to a team. `usePlayerLinks(season)` (`links.ts`) turns a name anywhere in the app into a link: by nflverse id (Season's stat leaders), by ESPN id (a game's box score) or, for award candidates, by name, and then only when exactly one player of that season and team fits. A name without a page stays plain text. Pages change their choices through `useAddress` (`lib/useAddress.ts`), not the router's `useSearchParams`, which loses the first of two quick changes. `ScrollMemory` (`ui/ScrollMemory.tsx`, in `Shell`) starts a new page at its top and holds the old place after going back while the page loads; the leaders table keeps its own place too.
 
 ### 10.3 Field charts [F: the `Field` component; O: the pages around it]
 

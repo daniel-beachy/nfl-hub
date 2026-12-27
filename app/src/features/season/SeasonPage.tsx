@@ -5,6 +5,7 @@ import { teamsInConference, teamsInDivision } from "../../../../shared/teams.ts"
 import { AwardChart, hasAward } from "../../ui/chart/AwardChart.tsx";
 import { TeamMetricChart } from "../../ui/chart/TeamMetricChart.tsx";
 import { Grid, Notice, PageHeader, Segmented } from "../../ui/primitives.tsx";
+import { usePlayerLinks } from "../players/links.ts";
 import { Leaders } from "./Leaders.tsx";
 import { Standings } from "./Standings.tsx";
 import { seasonList, useSeasonFiles, useSelectedSeason } from "./useSeason.ts";
@@ -74,11 +75,15 @@ const AWARD_TITLES: Record<AwardMarket, string> = {
   cpoy: "Comeback Player of the Year",
 };
 
+/** Awards for players with a page. A defender or a coach can share a name with one, so theirs are not linked. */
+const OFFENSE: ReadonlySet<AwardMarket> = new Set<AwardMarket>(["mvp", "opoy", "oroy", "cpoy"]);
+
 function Awards({ daily, weekly }: { daily: SeasonSeries; weekly: SeasonSeries | null }) {
+  const { byName } = usePlayerLinks(daily.season);
   return (
     <Grid min={30}>
       {AWARD_MARKETS.filter((m) => hasAward(daily, m)).map((m) => (
-        <AwardChart key={m} title={AWARD_TITLES[m]} market={m} daily={daily} weekly={weekly} />
+        <AwardChart key={m} title={AWARD_TITLES[m]} market={m} daily={daily} weekly={weekly} linkFor={OFFENSE.has(m) ? byName : undefined} />
       ))}
     </Grid>
   );
