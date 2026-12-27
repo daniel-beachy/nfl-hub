@@ -5,7 +5,7 @@ import css from "./Field.module.css";
 import { drawField, type Hit } from "./draw.ts";
 import { broadcastPitch, heightFor, MAX_YAW, OVERHEAD, passExtent, rise, type Camera, type Extent } from "./geometry.ts";
 import { describePass, leftOutText, placed, RESULT_ORDER, zoneNumbers, type LeagueMode, type PlacedPlay } from "./model.ts";
-import { nearest, PlayTip, prepare, reachOf, ResultFilter, Stepper, useFieldColors, useHidden, usePicker, useWidth } from "./parts.tsx";
+import { nearest, PlayTip, prepare, reachOf, ResultFilter, Stepper, useFieldColors, usePicker, usePlayState, useWidth, type PlayState } from "./parts.tsx";
 import { ZoneTable } from "./tables.tsx";
 
 // Every throw of a player or a team, drawn at its real depth on a field (docs/cruise-queue.md,
@@ -34,20 +34,24 @@ export interface FieldProps {
   noun?: "throw" | "target";
   /** Pass the same one to two fields that are compared. Default: far enough for every play. */
   extent?: Extent;
+  /** The page's own choice of play and results, when something beside the field follows it. */
+  state?: PlayState;
 }
 
 const LEAGUE_MODES = [{ value: "off", label: "Off" }, { value: "share", label: "How often" }, { value: "epa", label: "EPA each" }] as const;
 const TURN_STEP = 0.15;
 const RISE_MS = 480;
 
+const playOf = (p: PlacedPlay) => p.play;
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Field({ label, plays, show, focus, camera, controls, league = null, leftOut, noun = "throw", extent }: FieldProps) {
+export function Field({ label, plays, show, focus, camera, controls, league = null, leftOut, noun = "throw", extent, state }: FieldProps) {
   const colors = useFieldColors();
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const width = useWidth(box);
-  const [hidden, toggle] = useHidden();
+  const own = usePlayState();
+  const { hidden, toggle } = state ?? own;
   const [mode, setMode] = useState<LeagueMode>("off");
   const [turned, setTurned] = useState(false);
   // The camera straightens on its way up, so nothing is left to reset.
@@ -68,7 +72,7 @@ export function Field({ label, plays, show, focus, camera, controls, league = nu
   const drawn = useMemo(() => counted.filter((p) => !hidden.has(p.play.result)), [counted, hidden]);
   const steppable = useMemo(() => (focus ? drawn.filter((p) => focus(p.play)) : drawn), [drawn, focus]);
   const zones = useMemo(() => zoneNumbers(inFocus, league), [inFocus, league]);
-  const picker = usePicker(steppable);
+  const picker = usePicker(steppable, playOf, state ?? own);
   const { active } = picker;
   const compare: LeagueMode = league ? mode : "off";
   const tilted = useMemo(() => (width ? broadcastPitch(reach, { width, height: heightFor(width, 0) }) : 0), [reach, width]);
