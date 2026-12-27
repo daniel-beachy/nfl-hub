@@ -196,3 +196,85 @@
 .swatch[data-result="interception"]::before {
   background: var(--play-interception);
 }
+
+/* The plot. One color for every dot: 32 team colors can't be told apart. */
+.axes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.axes label > span {
+  min-width: 3.25rem;
+}
+@media (min-width: 30rem) {
+  .axes label > span {
+    min-width: 0;
+  }
+}
+.plot {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.plot svg {
+  display: block;
+}
+.plot svg text {
+  fill: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.plot .axisName {
+  font-weight: 600;
+}
+.grid {
+  stroke: var(--border);
+}
+.average {
+  stroke: var(--text-faint);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.plot .averageText {
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+}
+.dot {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+.dot[data-favorite="true"] {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.plot .dotName,
+.plot .chosenName {
+  fill: var(--text);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.plot .chosenName {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  stroke-width: 5px;
+}
+.chosen {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+}
+@media (max-width: 30rem) {
+  /* The choice says it itself; this keeps both on one line. */
+  .columns > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
