@@ -1,7 +1,7 @@
-import { METRIC_BY_ID, type PlayerSeasonType, type PositionGroup } from "../../../../shared/players.ts";
+import { METRIC_BY_ID, type MetricId, type PlayerSeasonType, type PositionGroup } from "../../../../shared/players.ts";
 import { formatMetric } from "../../lib/metrics.ts";
 import { Term } from "../../ui/Term.tsx";
-import { everything, headline, type Figure } from "./headline.ts";
+import { everything, headline, sharedHeadline, type Figure } from "./headline.ts";
 import css from "./Players.module.css";
 
 /** Where he stands among qualified players of his position, as a bar and in words. A metric that is neither good nor bad gets a plain marker. */
@@ -40,6 +40,69 @@ export function Headline({ group, season }: { group: PositionGroup; season: Play
         );
       })}
     </dl>
+  );
+}
+
+export interface NumbersSide { id: string; name: string; group: PositionGroup; season: PlayerSeasonType }
+function CompareTable({ sides, ids }: { sides: readonly NumbersSide[]; ids: readonly MetricId[] }) {
+  return (
+    <table className={css.compare}>
+      <thead>
+        <tr>
+          <th scope="col">
+            <span className="visually-hidden">Number</span>
+          </th>
+          {sides.map((s, k) => (
+            <th key={s.id} scope="col">
+              <span className={css.key} data-side={k} aria-hidden="true" />
+              {s.name}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {ids.map((id) => (
+          <tr key={id} data-metric={id}>
+            <th scope="row">
+              <Term title={METRIC_BY_ID[id].label} text={METRIC_BY_ID[id].description}>
+                {METRIC_BY_ID[id].label}
+              </Term>
+            </th>
+            {sides.map((s) => (
+              <td key={s.id}>
+                <b>{formatMetric(id, s.season.metrics[id]!)}</b>
+                <Percentile f={{ id, value: s.season.metrics[id]!, percentile: s.season.percentiles?.[id] ?? null }} />
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Two players' numbers in two columns. Only what both have: a number one of them lacks has nothing to stand against. */
+export function CompareNumbers({ sides }: { sides: readonly [NumbersSide, NumbersSide] }) {
+  const [a, b] = sides;
+  const head = sharedHeadline(a, b);
+  const rest = everything(a.group, a.season).flatMap((g) => {
+    const ids = g.figures.map((f) => f.id).filter((id) => b.season.metrics[id] !== undefined);
+    return ids.length ? [{ label: g.label, ids }] : [];
+  });
+  if (!rest.length) return null;
+  return (
+    <>
+      {head.length > 0 && <CompareTable sides={sides} ids={head} />}
+      <details className={css.every}>
+        <summary>Every number they share</summary>
+        {rest.map((g) => (
+          <section key={g.label}>
+            <h3>{g.label}</h3>
+            <CompareTable sides={sides} ids={g.ids} />
+          </section>
+        ))}
+      </details>
+    </>
   );
 }
 

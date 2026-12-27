@@ -18,6 +18,11 @@ const figure = (s: PlayerSeasonType, id: MetricId): Figure[] => {
 /** The headline numbers he has. One that is missing is left out, never shown empty. */
 export const headline = (group: PositionGroup, s: PlayerSeasonType): Figure[] => HEADLINE[group].flatMap((id) => figure(s, id));
 
+/** The numbers two players are first compared on: what either position leads with, if both have it. */
+export function sharedHeadline(a: { group: PositionGroup; season: PlayerSeasonType }, b: { group: PositionGroup; season: PlayerSeasonType }): MetricId[] {
+  return [...new Set([...HEADLINE[a.group], ...HEADLINE[b.group]])].filter((id) => a.season.metrics[id] !== undefined && b.season.metrics[id] !== undefined);
+}
+
 export const GROUP_LABELS = { usage: "Playing time", passing: "Passing", rushing: "Rushing", receiving: "Receiving" } as const;
 const GROUP_ORDER: Record<PositionGroup, readonly (keyof typeof GROUP_LABELS)[]> = {
   QB: ["passing", "rushing", "receiving", "usage"], RB: ["rushing", "receiving", "passing", "usage"],

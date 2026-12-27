@@ -37,6 +37,9 @@
   /* More or less than the league, on the field. */
   --field-more: #f0924a;
   --field-less: #a08cf5;
+  /* Two players compared: the first in solid marks, the second in open ones. */
+  --side-a: var(--accent);
+  --side-b: var(--field-more);
 
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --text-xs: 0.75rem;
