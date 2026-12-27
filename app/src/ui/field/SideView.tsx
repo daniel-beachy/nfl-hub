@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { RUN_GAP_LABELS, RUN_GAPS, type LeftOut, type PassPlay, type PassResult, type PassStrip, type PassZones, type RunPlay, type RunStrip, type RunZones } from "../../../../shared/players.ts";
+import { RUN_GAP_LABELS, RUN_GAPS, type LeftOut, type PassPlay, type PassResult, type PassStrip, type PassZones, type PositionGroup, type RunPlay, type RunStrip, type RunZones } from "../../../../shared/players.ts";
 import css from "./Field.module.css";
 import type { FieldColors, Hit } from "./draw.ts";
 import { passExtent, type Extent } from "./geometry.ts";
@@ -166,6 +166,10 @@ export function RunSideView({ label, plays, league = null, leftOut, peak, state 
   );
 }
 
+const SMALL = { pass: { rows: 3, rowHeight: 18 }, run: { rows: 7, rowHeight: 9 } } as const;
+/** How high a small strip is, to keep its room while strips.json loads. */
+export const stripRoom = (group: PositionGroup) => SMALL[group === "RB" ? "run" : "pass"].rows * SMALL[group === "RB" ? "run" : "pass"].rowHeight;
+
 /** The small size, for a table row: the same rows as bars, read from strips.json. Give every row of a table the same `peak` (`smallPeak`). */
 export function SmallStrip({ strip, peak, name }: { strip: PassStrip | RunStrip; peak: number; name: string }) {
   const box = useRef<HTMLDivElement>(null);
@@ -173,7 +177,7 @@ export function SmallStrip({ strip, peak, name }: { strip: PassStrip | RunStrip;
   const width = useWidth(box);
   const colors = useFieldColors();
   const passes = strip.cells.length === 3;
-  const layout = useMemo((): Layout => ({ width, rows: passes ? 3 : 7, rowHeight: passes ? 18 : 9 }), [width, passes]);
+  const layout = useMemo((): Layout => ({ width, ...SMALL[passes ? "pass" : "run"] }), [width, passes]);
   const height = layout.rows * layout.rowHeight;
   useLayoutEffect(() => {
     const g = colors && prepare(canvas.current, width, height);

@@ -7,6 +7,7 @@ import { useData } from "../../lib/useData.ts";
 import { Card, Notice, PageHeader } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
 import { useDocumentTitle } from "../live/parts.tsx";
+import { Around } from "./Around.tsx";
 import { Figures } from "./Numbers.tsx";
 import { SeasonSelect, TypeSwitch } from "./parts.tsx";
 import { FieldCard } from "./PlayField.tsx";
@@ -36,6 +37,7 @@ export function TeamPage() {
   if (!id) {
     return (
       <>
+        <Around players={index?.state === "ok" ? index.data.players : index === null ? null : []} season={null} />
         <PageHeader title="Players" />
         <Notice title="No such team">Choose one: {TEAMS.map((t, i) => <span key={t.id}>{i > 0 && ", "}<Link to={`/players/team/${t.id}`}>{t.name}</Link></span>)}.</Notice>
       </>
@@ -68,6 +70,7 @@ export function TeamPage() {
   const failed = [file, plays, season === null ? index : null].find((f) => f?.state === "error");
   return (
     <>
+      <Around players={index?.state === "ok" ? index.data.players : index === null ? null : []} season={season} />
       <header className={css.header}>
         <div className={css.who}>
           <h1 className={css.teamName} style={{ "--swatch": colorOf(id) } as CSSProperties}>

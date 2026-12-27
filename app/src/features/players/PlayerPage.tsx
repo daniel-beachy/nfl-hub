@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { playerIndexSchema, playerSeasonSchema, QUALIFY, METRIC_BY_ID, type PlayerSeason, type PlayerSeasonType, type SeasonType } from "../../../../shared/players.ts";
+import { playerIndexSchema, playerSeasonSchema, QUALIFY, METRIC_BY_ID, type PlayerIndex, type PlayerSeason, type PlayerSeasonType, type SeasonType } from "../../../../shared/players.ts";
 import { getTeam } from "../../../../shared/teams.ts";
+import type { Loaded } from "../../lib/data.ts";
 import { useData } from "../../lib/useData.ts";
 import { Notice, PageHeader } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
 import { useDocumentTitle } from "../live/parts.tsx";
+import { Around } from "./Around.tsx";
 import { kindsOf } from "./headline.ts";
 import { CompareNumbers, EveryNumber, Headline } from "./Numbers.tsx";
 import { SeasonSelect, TypeSwitch } from "./parts.tsx";
@@ -29,9 +31,19 @@ function Headshot({ url }: { url: string | null }) {
 }
 
 export function PlayerPage() {
+  const [params] = useSearchParams();
+  const index = useData("players/index.json", playerIndexSchema);
+  return (
+    <>
+      <Around players={index?.state === "ok" ? index.data.players : index === null ? null : []} season={Number(params.get("season")) || null} />
+      <Player index={index} />
+    </>
+  );
+}
+
+function Player({ index }: { index: Loaded<PlayerIndex> | null }) {
   const { playerId = "" } = useParams();
   const [params, setParams] = useSearchParams();
-  const index = useData("players/index.json", playerIndexSchema);
   const entry = index?.state === "ok" ? index.data.players.find((p) => p.id === playerId) : undefined;
   const seasons = entry ? Object.keys(entry.seasons).map(Number).sort((a, b) => b - a) : [];
   const asked = Number(params.get("season")) || null;
