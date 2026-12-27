@@ -20,10 +20,11 @@ function Percentile({ f, side = 0 }: { f: Figure; side?: number }) {
   );
 }
 
-export function Headline({ group, season }: { group: PositionGroup; season: PlayerSeasonType }) {
+export const Headline = ({ group, season }: { group: PositionGroup; season: PlayerSeasonType }) => <Figures figures={headline(group, season)} />;
+export function Figures({ figures }: { figures: readonly Figure[] }) {
   return (
     <dl className={css.figures}>
-      {headline(group, season).map((f) => {
+      {figures.map((f) => {
         const m = METRIC_BY_ID[f.id];
         return (
           <div key={f.id} data-metric={f.id}>

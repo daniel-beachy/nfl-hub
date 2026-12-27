@@ -3,11 +3,12 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { playerIndexSchema, playerSeasonSchema, QUALIFY, METRIC_BY_ID, type PlayerSeason, type PlayerSeasonType, type SeasonType } from "../../../../shared/players.ts";
 import { getTeam } from "../../../../shared/teams.ts";
 import { useData } from "../../lib/useData.ts";
-import { Notice, PageHeader, Segmented } from "../../ui/primitives.tsx";
+import { Notice, PageHeader } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
 import { useDocumentTitle } from "../live/parts.tsx";
 import { kindsOf } from "./headline.ts";
 import { CompareNumbers, EveryNumber, Headline } from "./Numbers.tsx";
+import { SeasonSelect, TypeSwitch } from "./parts.tsx";
 import { PlayerSearch } from "./PlayerSearch.tsx";
 import { PlayField } from "./PlayField.tsx";
 import { comparable, type IndexPlayer } from "./search.ts";
@@ -58,18 +59,7 @@ export function PlayerPage() {
       </>
     );
   }
-  const select = season !== null && (
-    <label className={css.pick}>
-      <span>Season</span>
-      <select value={season} onChange={(e) => setSeason(Number(e.target.value))}>
-        {(seasons.includes(season) ? seasons : [season, ...seasons]).map((s) => (
-          <option key={s} value={s}>
-            {s}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+  const select = season !== null && <SeasonSelect season={season} seasons={seasons} onChange={setSeason} />;
   if (player) return <Season key={player.id} player={player} select={select} index={index?.state === "ok" ? index.data.players : null} />;
   const failed = file?.state === "error" ? file.message : index?.state === "error" ? index.message : null;
   return (
@@ -169,16 +159,16 @@ function Season({ player, select, index }: { player: PlayerSeason; select: React
             {part.teams.map((t, i) => (
               <span key={t}>
                 {i === 0 ? ", " : " then "}
-                <span className={css.team} style={{ "--swatch": colorOf(t) } as CSSProperties}>
+                <Link className={css.team} style={{ "--swatch": colorOf(t) } as CSSProperties} to={`/players/team/${t}?season=${player.season}${type === "post" ? "&type=post" : ""}`}>
                   {getTeam(t).name}
-                </span>
+                </Link>
               </span>
             ))}
           </p>
         </div>
         <div className={css.choices}>
           {select}
-          {player.reg && player.post && <Segmented label="Part of the season" options={[{ value: "reg", label: "Regular season" }, { value: "post", label: "Playoffs" }]} value={type} onChange={setType} />}
+          {player.reg && player.post && <TypeSwitch type={type} onChange={setType} />}
         </div>
         <CompareBar player={player} index={index} vs={vs} other={rivalName} onPick={compareWith} />
       </header>
