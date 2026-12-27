@@ -10,6 +10,7 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-27 09:31 UTC | done | P3 | Side view for throws and runs, and the small size for table rows, on the style guide. Not tried on a real phone or in Safari.
 2026-12-27 09:31 UTC | lock | P4
 2026-12-27 09:38 UTC | done | P4 | Player page at #/players/{id}: season and playoffs, headline numbers with percentile bars, every number, and the field with down, red zone and week filters, all in the address. For a QB, RB, WR and TE every number equals leaders.json (e2e/players.spec.ts). Looked at 1440, 1024 and 360 px in both themes, with a playoff season and a traded player. #/players has no list yet (P7), so pages open by direct link only. The strips.json fix from P1 is live in the data: 140 to 147 KB. Not tried on a real phone or in Safari. Subagents: none
+2026-12-27 10:06 UTC | lock | P5
 
 ## For the owner
 
