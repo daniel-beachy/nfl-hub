@@ -94,6 +94,11 @@ td {
   color: var(--bad);
 }
 
+::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

@@ -25,10 +25,13 @@ import css from "./Players.module.css";
 
 const POSITIONS = { QB: "quarterbacks", RB: "running backs", WR: "wide receivers", TE: "tight ends" } as const;
 
+/** The league's picture server sizes a picture to order: twice the 72 px it is drawn at, not the 3,000 px original. */
+const sized = (url: string) => url.replace("/f_auto,q_auto/", "/f_auto,q_auto,w_144/");
+
 function Headshot({ url }: { url: string | null }) {
   const [broken, setBroken] = useState<string | null>(null);
   if (!url || broken === url) return null;
-  return <img className={css.headshot} src={url} alt="" width={72} height={72} onError={() => setBroken(url)} />;
+  return <img className={css.headshot} src={sized(url)} alt="" width={72} height={72} onError={() => setBroken(url)} />;
 }
 
 export function PlayerPage() {
@@ -36,7 +39,7 @@ export function PlayerPage() {
   const index = useData("players/index.json", playerIndexSchema);
   return (
     <>
-      <Around players={index?.state === "ok" ? index.data.players : index === null ? null : []} season={Number(params.get("season")) || null} />
+      <Around index={index} season={Number(params.get("season")) || null} />
       <Player index={index} />
     </>
   );
@@ -52,6 +55,7 @@ function Player({ index }: { index: Loaded<PlayerIndex> | null }) {
   const season = asked ?? seasons[0] ?? null;
   const file = useData(season === null ? null : `players/${season}/players/${playerId}.json`, playerSeasonSchema);
 
+  const choseSeason = useRef(false);
   const setSeason = (s: number) =>
     setParams((p) => {
       p.set("season", String(s));
@@ -72,8 +76,8 @@ function Player({ index }: { index: Loaded<PlayerIndex> | null }) {
       </>
     );
   }
-  const select = season !== null && <SeasonSelect season={season} seasons={seasons} onChange={setSeason} />;
-  if (player) return <Season key={player.id} player={player} select={select} index={index?.state === "ok" ? index.data.players : null} />;
+  const select = season !== null && <SeasonSelect season={season} seasons={seasons} onChange={setSeason} choseRef={choseSeason} />;
+  if (player) return <Season key={player.id} player={player} select={select} index={index?.state === "ok" ? index.data.players : null} noIndex={index !== null && index.state !== "ok"} />;
   const failed = file?.state === "error" ? file.message : index?.state === "error" ? index.message : null;
   return (
     <>
@@ -94,21 +98,25 @@ function Player({ index }: { index: Loaded<PlayerIndex> | null }) {
 const teamsText = (part: PlayerSeasonType) => part.teams.map((t) => getTeam(t).name).join(" then ");
 
 /** Who he is compared with, or the box to choose someone. */
-function CompareBar({ player, index, vs, other, onPick }: { player: PlayerSeason; index: readonly IndexPlayer[] | null; vs: string | null; other: string | null; onPick: (id: string | null) => void }) {
+function CompareBar({ player, index, noIndex, vs, other, onPick }: { player: PlayerSeason; index: readonly IndexPlayer[] | null; noIndex: boolean; vs: string | null; other: string | null; onPick: (id: string | null) => void }) {
   const others = useMemo(
     () => (index ?? []).filter((p) => p.id !== player.id && p.seasons[String(player.season)] !== undefined && comparable(p.positionGroup, player.positionGroup)),
     [index, player.id, player.season, player.positionGroup],
   );
   return (
-    <div className={css.compareBar}>
+    <div className={css.compareBar} tabIndex={-1} role="group" aria-label="Compare">
       {vs && (
         <p>
           Compared with <Link to={`/players/${vs}?season=${player.season}`}>{other ?? "a player who is not in the list"}</Link>
         </p>
       )}
-      <PlayerSearch label={vs ? "Compare with someone else" : `Compare with another ${player.positionGroup === "QB" ? "quarterback" : "player"}`} placeholder={vs ? "Someone else" : "Compare with…"} players={others} season={player.season} onPick={(p) => onPick(p.id)} />
+      <PlayerSearch label={vs ? "Compare with someone else" : `Compare with another ${player.positionGroup === "QB" ? "quarterback" : "player"}`} placeholder={vs ? "Someone else" : "Compare with…"} players={others} season={player.season} loading={index === null} failed={noIndex} onPick={(p) => onPick(p.id)} />
       {vs && (
-        <button type="button" className={css.quiet} onClick={() => onPick(null)}>
+        <button type="button" className={css.quiet} onClick={(e) => {
+          // The button goes away: the focus stays where it was.
+          e.currentTarget.parentElement?.focus({ preventScroll: true });
+          onPick(null);
+        }}>
           Stop comparing
         </button>
       )}
@@ -116,7 +124,9 @@ function CompareBar({ player, index, vs, other, onPick }: { player: PlayerSeason
   );
 }
 
-function Season({ player, select, index }: { player: PlayerSeason; select: ReactNode; index: readonly IndexPlayer[] | null }) {
+const onField = (p: PlayerSeason, s: PlayerSeasonType) => ({ id: p.id, name: p.name, box: { yards: s.metrics.recYards ?? 0, touchdowns: s.metrics.recTd ?? 0 } });
+
+function Season({ player, select, index, noIndex }: { player: PlayerSeason; select: ReactNode; index: readonly IndexPlayer[] | null; /** The list of players could not be loaded. */ noIndex: boolean }) {
   const [params, setParams] = useAddress();
   const { colorOf } = useTeamColors();
   const field = useRef<HTMLDivElement>(null);
@@ -149,7 +159,7 @@ function Season({ player, select, index }: { player: PlayerSeason; select: React
 
   const group = player.positionGroup;
   const sides = [trendSide(player, part, type), ...(pair ? [trendSide(pair.rival, pair.part, type)] : [])];
-  const fieldPlayers = useMemo((): Parameters<typeof PlayField>[0]["players"] => (rival && rivalPart ? [{ id: player.id, name: player.name }, { id: rival.id, name: rival.name }] : [{ id: player.id, name: player.name }]), [player, rival, rivalPart]);
+  const fieldPlayers = useMemo((): Parameters<typeof PlayField>[0]["players"] => (rival && rivalPart ? [onField(player, part), onField(rival, rivalPart)] : [onField(player, part)]), [player, part, rival, rivalPart]);
   const theirs = pair && kindsOf(pair.rival.positionGroup, pair.part.metrics);
   const kinds = kindsOf(group, part.metrics).filter((k) => !theirs || theirs.includes(k));
   const showWeek = (week: number) => {
@@ -183,7 +193,7 @@ function Season({ player, select, index }: { player: PlayerSeason; select: React
           {select}
           {player.reg && player.post && <TypeSwitch type={type} onChange={setType} />}
         </div>
-        <CompareBar player={player} index={index} vs={vs} other={rivalName} onPick={compareWith} />
+        <CompareBar player={player} index={index} noIndex={noIndex} vs={vs} other={rivalName} onPick={compareWith} />
       </header>
       <div className={css.stack}>
         {type !== wanted && <Notice title={type === "reg" ? `No playoff games in ${player.season}` : `No regular-season games in ${player.season}`}>Showing the {type === "reg" ? "regular season" : "playoffs"}.</Notice>}

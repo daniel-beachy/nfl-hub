@@ -14,7 +14,7 @@ function Percentile({ f, side = 0 }: { f: Figure; side?: number }) {
         <span style={{ width: `${f.percentile}%` }} />
       </span>
       <small>
-        {neutral ? "Higher" : "Better"} than {f.percentile}%
+        {f.percentile === 100 ? (neutral ? "The highest" : "The best") : `${neutral ? "Higher" : "Better"} than ${f.percentile}%`}
       </small>
     </div>
   );
@@ -98,7 +98,7 @@ export function CompareNumbers({ sides }: { sides: readonly [NumbersSide, Number
         <summary>Every number they share</summary>
         {rest.map((g) => (
           <section key={g.label}>
-            <h3>{g.label}</h3>
+            <h2>{g.label}</h2>
             <CompareTable sides={sides} ids={g.ids} />
           </section>
         ))}
@@ -114,7 +114,7 @@ export function EveryNumber({ group, season }: { group: PositionGroup; season: P
       <div className={css.groups}>
         {everything(group, season).map((g) => (
           <section key={g.label}>
-            <h3>{g.label}</h3>
+            <h2>{g.label}</h2>
             <dl>
               {g.figures.map((f) => {
                 const m = METRIC_BY_ID[f.id];

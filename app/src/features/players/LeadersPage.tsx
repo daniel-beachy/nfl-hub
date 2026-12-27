@@ -43,14 +43,14 @@ export function LeadersPage() {
   const failed = [file, season === null ? index : null].find((f) => f?.state === "error");
   return (
     <>
-      <Around home players={index?.state === "ok" ? index.data.players : index === null ? null : []} season={season} />
+      <Around home index={index} season={season} />
       <PageHeader title="Players" note="Who leads at each position, and where the ball goes.">
         {season !== null && <SeasonSelect season={season} seasons={seasons} onChange={(s) => set("season", String(s))} />}
         {data?.post && <TypeSwitch type={type} onChange={(t) => set("type", t === "post" ? "post" : null)} />}
       </PageHeader>
       {failed?.state === "error" ? (
         <Notice tone="bad" title="The leaders could not be loaded">{failed.message}</Notice>
-      ) : file?.state === "missing" || index?.state === "missing" ? (
+      ) : file?.state === "missing" || (season === null && index?.state === "missing") ? (
         <Notice title={season === null ? "Nothing has been published yet" : `Nothing for ${season}`}>Choose another season.</Notice>
       ) : data ? (
         <div className={shared.stack}>
@@ -159,17 +159,20 @@ function Leaders({ data, table, type, strips, waiting }: { data: PlayerLeaders; 
               {soFar}
             </p>
             <p className={css.legend}>
+              {strips === null && !waiting && <span>The drawings that go beside each name could not be loaded. The numbers are not affected.</span>}
+              {(strips !== null || waiting) && <>
               <span>
                 {runs
                   ? `Beside each name are his called runs by yards gained, one row a gap, from left end at the top to right end. Runs of more than ${RUN_EXTENT.hi} yards stand at the edge.`
                   : `Beside each name are ${group === "QB" ? "his throws" : "the throws to him"} by depth, in three rows: left at the top, middle, right.`}{" "}
                 Taller means more plays, on one scale for the whole table.
               </span>
-              {([["complete", runs ? "Gain" : "Caught"], ["incomplete", runs ? "No gain" : "Not caught"], ["touchdown", "Touchdown"], ...(runs ? [] : [["interception", "Intercepted"] as const])] as const).map(([r, label]) => (
+              {([["complete", runs ? "Gain" : "Caught"], ["incomplete", runs ? "No gain or loss" : "Not caught"], ["touchdown", "Touchdown, a dot over the pile"], ...(runs ? [] : [["interception", "Intercepted, a tick under the line"] as const])] as const).map(([r, label]) => (
                 <span key={r} className={css.swatch} data-result={r}>
                   {label}
                 </span>
               ))}
+              </>}
             </p>
           </div>
         </>
@@ -226,7 +229,7 @@ function Table({ box, rows, choice, table, strips, waiting, peak, query, onSort 
             <th scope="col">
               <span className={css.who}>
                 <span>Player</span>
-                <Scale runs={group === "RB"} />
+                {(waiting || Object.keys(strips).length > 0) && <Scale runs={group === "RB"} />}
               </span>
             </th>
             {columns.map((id) => (

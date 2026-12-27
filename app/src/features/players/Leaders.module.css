@@ -17,6 +17,8 @@
 .box {
   position: relative; /* holds the visually hidden heads */
   overflow: auto;
+  /* What has the focus stays clear of the heads, the average and the names. */
+  scroll-padding: 3.25rem 0 3rem 9.75rem;
   max-height: max(24rem, calc(100dvh - var(--topbar-h) - var(--tabbar-h) - var(--space-5)));
   background: var(--surface);
   border: 1px solid var(--border);
@@ -58,6 +60,9 @@
   gap: var(--space-1) var(--space-3);
 }
 @media (min-width: 48rem) {
+  .box {
+    scroll-padding-left: 25.25rem;
+  }
   .table th:first-child {
     width: 25rem;
     min-width: 25rem;
@@ -191,9 +196,15 @@
   background: var(--play-incomplete);
 }
 .swatch[data-result="touchdown"]::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  vertical-align: 1px;
   background: var(--play-touchdown);
 }
 .swatch[data-result="interception"]::before {
+  height: 0.25rem;
+  vertical-align: 1px;
   background: var(--play-interception);
 }
 

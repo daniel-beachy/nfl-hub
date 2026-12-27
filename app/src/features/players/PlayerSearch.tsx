@@ -4,7 +4,7 @@ import { findPlayers, type IndexPlayer } from "./search.ts";
 import css from "./Players.module.css";
 
 /** Type a name, pick a player. Two men of one name are told apart by position, team and season. */
-export function PlayerSearch({ label, placeholder = label, players, season, loading = false, onPick }: { label: string; placeholder?: string; players: readonly IndexPlayer[]; /** Whose team to show; by default each one's latest. */ season?: number; /** The list of players is not here yet. */ loading?: boolean; onPick: (p: IndexPlayer) => void }) {
+export function PlayerSearch({ label, placeholder = label, players, season, loading = false, failed = false, onPick }: { label: string; placeholder?: string; players: readonly IndexPlayer[]; /** Whose team to show; by default each one's latest. */ season?: number; /** The list of players is not here yet. */ loading?: boolean; /** It could not be loaded, so nobody can be found. */ failed?: boolean; onPick: (p: IndexPlayer) => void }) {
   const id = useId();
   const [typed, setTyped] = useState("");
   const [open, setOpen] = useState(false);
@@ -55,7 +55,7 @@ export function PlayerSearch({ label, placeholder = label, players, season, load
           </li>
         ))}
       </ul>
-      {showing && !found.length && <p role="status">{loading ? "Loading the players…" : "Nobody by that name"}</p>}
+      {showing && !found.length && <p role="status">{failed ? "The list of players could not be loaded" : loading ? "Loading the players…" : "Nobody by that name"}</p>}
     </div>
   );
 }
