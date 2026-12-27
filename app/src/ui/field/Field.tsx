@@ -189,7 +189,7 @@ export function Field({ label, plays, show, focus, camera, controls, league = nu
           <span data-side="more">{compare === "share" ? `${noun === "throw" ? "Thrown" : "Targeted"} there more often than the league` : "Better than the league"}</span>
           <span data-side="less">{compare === "share" ? "Less often" : "Worse"}</span>
           {`Stronger color, bigger difference. In each zone the large number is ${compare === "share" ? "the share of these throws" : "the EPA each"}, the small one the league's.`.replace("throws", `${noun}s`)}
-          {compare === "epa" && ` "few" means fewer than ${FEW} ${noun}s, too few to compare.`}
+          {compare === "epa" && ` “few” means fewer than ${FEW} ${noun}s, too few to compare.`}
         </p>
       )}
       <div className={css.controls}>

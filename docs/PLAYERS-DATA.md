@@ -64,5 +64,5 @@ If that is too slow or risky for the change, leave a note in `~/brain/ideas/nfl-
 - **Team files** give each player's numbers for that team only (a traded player shows up on both teams) and leave out NGS, PFR and FTN metrics, which have no team split. For those, open the player's own file.
 - **2026 is in progress.** `throughWeek` says how far; the qualifying bar scales with it. The current season changes every day; past seasons change only when nflverse corrects something.
 - **Headshots** are URLs on `static.www.nfl.com`; some players have none (`headshot: null`).
-- **Weekly lines** carry the subset of metrics marked `weekly` in the catalog, one line per game with a box score row.
+- **Weekly lines** carry the subset of metrics marked `weekly` in the catalog, one line per game he played: one with snaps and no statistic has only the snap numbers.
 - **Checked:** box score totals and games played match ESPN for 24 player-seasons (`docs/qa/2026-12-20-M3-1-players.md`).
