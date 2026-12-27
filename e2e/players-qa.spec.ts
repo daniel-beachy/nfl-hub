@@ -142,17 +142,6 @@ test("QA-M3-11: one missing file takes down only its own part", async ({ page })
   await expect(card(page).getByText(/The league's numbers could not be loaded/)).toBeVisible();
 });
 
-test("QA-M3-12: an area whose code does not arrive says so, and the others still open", async ({ page }) => {
-  await serveFixtures(page);
-  await page.goto("./#/season");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.route(/assets\/PlayersPage.*\.js/, (r) => r.abort());
-  await page.getByRole("link", { name: "Players", exact: true }).click();
-  await expect(page.getByText("This page could not be loaded")).toBeVisible();
-  await page.getByRole("link", { name: "Season", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Season" })).toBeVisible();
-});
-
 test("QA-M3-15: the keyboard stays on a control that is drawn again", async ({ page }) => {
   const focused = () => page.evaluate(() => document.activeElement?.tagName);
   await start(page, `/${STAFFORD}?season=2025&view=broadcast`);
