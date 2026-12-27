@@ -446,6 +446,8 @@ Missing inputs degrade per metric: if Next Gen Stats is unavailable, those colum
 - **Averages are worked out from the rows (`averageOf`), not read from `leaders.json`,** whose averages are rounded like the metric itself (15.3 touchdowns is stored as 15). The scatter's crosshairs (P8) should use the same function.
 - **The table scrolls in its own box,** so names, heads and the average stay in sight. A column nobody at the position has a number for is not there.
 
+**The leaders plot is built (P8, `Scatter.tsx`, `#/players?show=plot`).** A dot for each qualified player at two chosen numbers (`x` and `y` in the address, left out when they are the position's usual two, `DEFAULT_AXES` in `scatter.ts`), dashed lines at `averageOf`, and names on those farthest from the average. `placeNames` puts a name only where it covers no dot, name or line label, so fewer names show on a phone. One color for every dot, with a ring for the favorite team: 32 team colors can't be told apart. A dot, or the stepper, reads one player and links to his page.
+
 ### 10.3 Field charts [F: the `Field` component; O: the pages around it]
 
 **Replaced on 2026-12-21 by the owner's pick:** every throw drawn at its real depth, in three views (Broadcast, Side, Overhead). The design is in `docs/cruise-queue.md` ("The look") and `docs/design/players-mockup.html`, and the plays come from `players/{season}/plays/` and `strips.json` (`docs/DATA-CONTRACT.md` 10). The 12-box grid below was the earlier idea.

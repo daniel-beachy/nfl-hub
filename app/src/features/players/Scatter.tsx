@@ -85,7 +85,7 @@ function Chart({ table, group, plural, x, y, query }: { table: LeaderTable; grou
 
   const small = width < 560;
   const height = small ? 400 : 540;
-  const m = { top: 8, right: 10, bottom: 44, left: small ? 48 : 58 };
+  const m = { top: 8, right: 20, bottom: 44, left: small ? 48 : 58 };
   const [w, h] = [Math.max(1, width - m.left - m.right), height - m.top - m.bottom];
   const radius = small ? 4.5 : 5;
 
@@ -107,7 +107,7 @@ function Chart({ table, group, plural, x, y, query }: { table: LeaderTable; grou
     const spotsY = [w - wy - 3, 3].flatMap((left) => [ly - 18, ly + 3].map((top): Box => ({ x0: left, y0: top, x1: left + wy, y1: top + 15 })));
     const boxY = free(spotsY, [boxX]);
     const names = placeNames(at.map((p) => ({ id: p.dot.row.id, x: p.x, y: p.y, text: p.dot.short, rank: p.dot.far })), {
-      area, radius, height: 15, max: Math.max(6, Math.min(30, Math.round((w * h) / 11_000))), taken: [boxX, boxY], width: textWidth,
+      area, radius, height: 15, max: Math.max(6, Math.min(30, Math.round((w * h) / 8_500))), taken: [boxX, boxY], width: textWidth,
     });
     return { sx, sy, at, names, lx, ly, ax, ay, boxX, boxY, tx: sx.ticks(small ? 4 : 8).filter(whole(x)), ty: sy.ticks(6).filter(whole(y)) };
   }, [width, small, w, h, radius, dots, average, x, y]);
@@ -115,6 +115,16 @@ function Chart({ table, group, plural, x, y, query }: { table: LeaderTable; grou
   const index = chosen === null ? -1 : dots.findIndex((d) => d.row.id === chosen);
   const active: Dot | null = dots[index] ?? null;
   const spot = drawn && active && drawn.at.find((p) => p.dot === active);
+  // The chosen player's whole name, where it covers no dot if there is such a place; other names make room for it.
+  const label = spot && active && (() => {
+    const wide = (textWidth(active.row.name) * 13) / FONT + 6;
+    const mid = Math.max(0, Math.min(w - wide, spot.x - wide / 2));
+    const spots = [[mid, spot.y - 27], [mid, spot.y + 11], [spot.x + 11, spot.y - 8], [spot.x - 11 - wide, spot.y - 8]]
+      .map(([x0, y0]): Box => ({ x0: x0!, y0: y0!, x1: x0! + wide, y1: y0! + 17 }))
+      .filter((b) => b.x0 >= 0 && b.x1 <= w && b.y0 >= 0 && b.y1 <= h);
+    const covers = (b: Box) => drawn.at.some((p) => p !== spot && overlaps(b, { x0: p.x - radius, y0: p.y - radius, x1: p.x + radius, y1: p.y + radius }));
+    return spots.find((b) => !covers(b)) ?? spots[0]!;
+  })();
   const pressed = (e: PointerEvent, reach: number): string | null => {
     if (!drawn) return null;
     const b = e.currentTarget.getBoundingClientRect();
@@ -153,17 +163,17 @@ function Chart({ table, group, plural, x, y, query }: { table: LeaderTable; grou
               <text className={css.axisName} x={w / 2} y={h + 37} textAnchor="middle">{METRIC_BY_ID[x].label}{goodEnd(x)}</text>
               <line className={css.average} x1={drawn.lx} x2={drawn.lx} y2={h} />
               <line className={css.average} y1={drawn.ly} y2={drawn.ly} x2={w} />
-              {drawn.at.map((p) => (
+              {[...drawn.at].sort((a, b) => Number(a.dot.row.team === favoriteTeam) - Number(b.dot.row.team === favoriteTeam)).map((p) => (
                 <circle key={p.dot.row.id} className={css.dot} data-player={p.dot.row.id} data-favorite={p.dot.row.team === favoriteTeam} cx={p.x} cy={p.y} r={radius} />
               ))}
               {[[drawn.ax, drawn.boxX] as const, [drawn.ay, drawn.boxY] as const].map(([text, b], i) => (
                 <text key={i} className={css.averageText} x={b.x0} y={b.y0 + 11}>{text}</text>
               ))}
-              {drawn.names.map(({ id, box: b }) => (id === chosen ? null : <text key={id} className={css.dotName} data-name={id} x={b.x0} y={b.y0 + 11.5}>{dots.find((d) => d.row.id === id)!.short}</text>))}
-              {spot && (
+              {drawn.names.map(({ id, box: b }) => (id === chosen || (label && overlaps(b, label)) ? null : <text key={id} className={css.dotName} data-name={id} x={b.x0} y={b.y0 + 11.5}>{dots.find((d) => d.row.id === id)!.short}</text>))}
+              {spot && label && active && (
                 <g aria-hidden="true">
                   <circle className={css.chosen} cx={spot.x} cy={spot.y} r={radius + 3} />
-                  <text className={css.chosenName} x={Math.max(textWidth(active.row.name) / 2 + 4, Math.min(w - textWidth(active.row.name) / 2 - 4, spot.x))} y={spot.y < 28 ? spot.y + 25 : spot.y - 13} textAnchor="middle">{active.row.name}</text>
+                  <text className={css.chosenName} x={(label.x0 + label.x1) / 2} y={label.y0 + 13} textAnchor="middle">{active.row.name}</text>
                 </g>
               )}
               <rect
