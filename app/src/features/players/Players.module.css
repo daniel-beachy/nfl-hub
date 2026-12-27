@@ -384,7 +384,7 @@
   margin-bottom: var(--space-3);
 }
 .around > a::before {
-  content: "‹ ";
+  content: "‹ " / ""; /* not read out */
 }
 .around > label {
   flex: 0 1 auto;
@@ -448,6 +448,7 @@
 
 .trend {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* or the drawn chart keeps the page as wide as it was */
   gap: var(--space-3);
 }
 .trend svg {

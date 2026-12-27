@@ -6,6 +6,8 @@ export type IndexPlayer = PlayerIndex["players"][number];
 
 /** Lower case, without accents, dots, apostrophes or hyphens: "Amon-Ra St. Brown" is "amonra st brown". */
 export const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f.'’`-]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+/** "Kenneth Walker III" is "Kenneth Walker" to some. */
+export const withoutSuffix = (name: string) => name.trim().replace(/\s+(Jr\.?|Sr\.?|I{2,3}|IV|V)$/, "");
 const squash = (s: string) => plain(s).replaceAll(" ", "");
 
 /**

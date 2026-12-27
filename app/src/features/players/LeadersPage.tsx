@@ -1,5 +1,5 @@
-import { memo, useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
-import { Link, useSearchParams } from "react-router";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { METRIC_BY_ID, playerIndexSchema, playerLeadersSchema, POSITION_GROUPS, QUALIFY, stripsSchema, type LeaderRow, type LeaderTable, type MetricId, type PassStrip, type PlayerLeaders, type PositionGroup, type RunStrip, type SeasonType, type Strips } from "../../../../shared/players.ts";
 import { formatMetric } from "../../lib/metrics.ts";
 import { usePrefs } from "../../lib/prefs.ts";
@@ -192,23 +192,34 @@ function Scale({ runs }: { runs: boolean }) {
   );
 }
 
+/** Where each visit left the table, by the history entry. */
+const places = new Map<string, { top: number; left: number }>();
+
 function Table({ box, rows, choice, table, strips, waiting, peak, query, onSort }: {
   box: RefObject<HTMLDivElement | null>; rows: readonly Ranked[]; choice: Choice; table: LeaderTable; strips: Record<string, PassStrip | RunStrip>; waiting: boolean; peak: number; query: string; onSort: (id: MetricId) => void;
 }) {
   const { group, columns, sort, dir } = choice;
   const { colorOf } = useTeamColors();
   const { favoriteTeam } = usePrefs();
-  // A link can sort by a column that is off the side: bring it in, once.
+  const { key } = useLocation();
+  const [cameTo] = useState(key);
+  // Going back lands on the row it was left at. A link can sort by a column that is off the
+  // side: bring it in, once.
   useEffect(() => {
     const el = box.current;
+    const was = places.get(cameTo);
+    if (was) {
+      el?.scrollTo(was); // not returned: newer browsers give a promise, which is no cleanup
+      return;
+    }
     const [name, on] = [el?.querySelector("thead th"), el?.querySelector("thead [aria-sort]")];
     if (!el || !name || !on) return;
     const [b, n, c] = [el, name, on].map((x) => x.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
     if (c.right > b.right) el.scrollBy({ left: c.left - n.right });
-  }, [box]);
+  }, [box, cameTo]);
   return (
     // Its own scrolling box, so the names stay at the side and the heads on top.
-    <div ref={box} className={css.box} role="region" aria-label={`Leaders, ${PLURAL[group]}, ${SET_LABELS[choice.set].toLowerCase()}`} tabIndex={0}>
+    <div ref={box} className={css.box} role="region" aria-label={`Leaders, ${PLURAL[group]}, ${SET_LABELS[choice.set].toLowerCase()}`} tabIndex={0} onScroll={(e) => places.set(key, { top: e.currentTarget.scrollTop, left: e.currentTarget.scrollLeft })}>
       <table className={css.table}>
         <thead>
           <tr>

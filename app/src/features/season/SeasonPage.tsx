@@ -75,12 +75,15 @@ const AWARD_TITLES: Record<AwardMarket, string> = {
   cpoy: "Comeback Player of the Year",
 };
 
+/** Awards for players with a page. A defender or a coach can share a name with one, so theirs are not linked. */
+const OFFENSE: ReadonlySet<AwardMarket> = new Set<AwardMarket>(["mvp", "opoy", "oroy", "cpoy"]);
+
 function Awards({ daily, weekly }: { daily: SeasonSeries; weekly: SeasonSeries | null }) {
   const { byName } = usePlayerLinks(daily.season);
   return (
     <Grid min={30}>
       {AWARD_MARKETS.filter((m) => hasAward(daily, m)).map((m) => (
-        <AwardChart key={m} title={AWARD_TITLES[m]} market={m} daily={daily} weekly={weekly} linkFor={byName} />
+        <AwardChart key={m} title={AWARD_TITLES[m]} market={m} daily={daily} weekly={weekly} linkFor={OFFENSE.has(m) ? byName : undefined} />
       ))}
     </Grid>
   );
