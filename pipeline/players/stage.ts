@@ -67,6 +67,9 @@ function seasonFiles(out: SeasonOutput): Map<string, unknown> {
   const files = new Map<string, unknown>([["leaders.json", out.leaders], ["league.json", out.league]]);
   for (const p of out.players) files.set(`players/${p.id}.json`, p);
   for (const t of out.teams) files.set(`teams/${t.team}.json`, t);
+  for (const p of out.plays.players) files.set(`plays/${p.id}.json`, p);
+  for (const t of out.plays.teams) files.set(`plays/team-${t.id}.json`, t);
+  files.set("strips.json", out.plays.strips);
   return files;
 }
 

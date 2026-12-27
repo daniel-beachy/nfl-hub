@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { Row } from "../nflverse/read.ts";
-import { buildSeason, classifyPlay, passerRating, percentileOf, type SeasonInputs } from "./build.ts";
+import { buildSeason, passerRating, percentileOf, type SeasonInputs } from "./build.ts";
+import { classifyPlay } from "./rows.ts";
 import { mergeIndex, seasonUnchanged, writeSeason } from "./stage.ts";
 
 // Synthetic rows (shape only) pin the rules of plan 10.1: which plays count as what, box

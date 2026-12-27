@@ -11,6 +11,9 @@ import { isoDateTime, teamId } from "./snapshot.ts";
 //   players/{season}/league.json           league zone tables (the Field's baseline)
 //   players/{season}/players/{id}.json     weekly lines, metrics, percentiles, zones
 //   players/{season}/teams/{team}.json     the team's players and team zone tables
+//   players/{season}/plays/{id}.json       a player's throws, targets and runs, one tuple a play
+//   players/{season}/plays/team-{team}.json  the team's throws and runs, the same shape
+//   players/{season}/strips.json           counts per yard for each qualified player (Leaders)
 
 export const PLAYERS_SCHEMA_VERSION = 1;
 export const FIRST_PLAYER_SEASON = 2020;
@@ -415,3 +418,128 @@ export const teamSeasonSchema = z.strictObject({
   post: teamSeasonTypeSchema.nullable(),
 });
 export type TeamSeason = z.infer<typeof teamSeasonSchema>;
+
+// players/{season}/plays/{id}.json and players/{season}/plays/team-{team}.json
+//
+// Every throw, target and run, for drawing on a field: loaded only when a field is shown.
+// Compact on purpose (a quarterback has 600 throws), so a play is a tuple whose games and
+// people are indexes into the file's own lists. Read them with `passPlay` and `runPlay`.
+
+/** How a pass ended, by index. An intercepted pass is 3 whatever happened after. */
+export const PASS_RESULTS = ["incomplete", "complete", "touchdown", "interception"] as const;
+export type PassResult = (typeof PASS_RESULTS)[number];
+
+const index = z.number().int().min(0);
+const quarter = z.number().int().min(1);
+const clock = z.string().regex(/^\d{1,2}:\d{2}$/).nullable();
+const down = z.number().int().min(1).max(4).nullable();
+
+/** [game, quarter, clock, down, distance, yards to the end zone, air yards, side (PASS_SIDES), result (PASS_RESULTS), yards, yards after catch, EPA, passer, receiver] */
+export const passTupleSchema = z.tuple([
+  index, quarter, clock, down, z.number().int().nullable(), z.number().int().nullable(),
+  z.number().int().nullable(), z.number().int().min(0).max(2).nullable(), z.number().int().min(0).max(3), z.number().int(), z.number().int().nullable(), z.number(),
+  index, index.nullable(),
+]);
+export type PassTuple = z.infer<typeof passTupleSchema>;
+
+/** [game, quarter, clock, down, distance, yards to the end zone, yards, gap (RUN_GAPS), 1 for a touchdown, 1 for a scramble, EPA, runner] */
+export const runTupleSchema = z.tuple([
+  index, quarter, clock, down, z.number().int().nullable(), z.number().int().nullable(),
+  z.number().int(), z.number().int().min(0).max(6).nullable(), z.union([z.literal(0), z.literal(1)]), z.union([z.literal(0), z.literal(1)]), z.number(),
+  index,
+]);
+export type RunTuple = z.infer<typeof runTupleSchema>;
+
+/** Plays of his that are not in the list, by reason. `noEpa` is a play nflverse gave no EPA. Plays wiped out by a penalty are not counted anywhere. */
+export const leftOutSchema = z.strictObject({ sacks: index, spikes: index, kneels: index, twoPoint: index, noEpa: index });
+export type LeftOut = z.infer<typeof leftOutSchema>;
+const leftOutByType = z.strictObject({ reg: leftOutSchema, post: leftOutSchema });
+
+const passListSchema = z.strictObject({ plays: z.array(passTupleSchema), leftOut: leftOutByType });
+const runListSchema = z.strictObject({ plays: z.array(runTupleSchema), leftOut: leftOutByType });
+
+export const playsFileSchema = z.strictObject({
+  schemaVersion: z.literal(PLAYERS_SCHEMA_VERSION),
+  season: z.number().int(),
+  generatedAt: isoDateTime,
+  /** A player's id, or a team's for a team file. */
+  id: z.union([playerId, teamId]),
+  /** In order: the regular season by week, then the playoffs. */
+  games: z.array(z.strictObject({ gameId: z.string(), week: z.number().int().min(1), seasonType: seasonTypeEnum, team: teamId, opponent: teamId, home: z.boolean() })),
+  /** Everyone named by a play. `positionGroup` is null for someone with no player file (a tackle who caught a pass). */
+  people: z.array(z.strictObject({ id: z.string(), name: z.string(), positionGroup: positionGroup.nullable() })),
+  /** A list is absent when he has no such play. A team file has no targets: they are its throws. */
+  throws: passListSchema.optional(),
+  targets: passListSchema.optional(),
+  runs: runListSchema.optional(),
+}).superRefine((f, ctx) => {
+  const bad = (what: string) => ctx.addIssue({ code: "custom", message: `${f.id}: ${what} index outside its list` });
+  for (const p of [...(f.throws?.plays ?? []), ...(f.targets?.plays ?? [])]) {
+    if (p[0] >= f.games.length) return bad("a pass's game");
+    if (p[12] >= f.people.length || (p[13] ?? 0) >= f.people.length) return bad("a pass's person");
+  }
+  for (const p of f.runs?.plays ?? []) {
+    if (p[0] >= f.games.length) return bad("a run's game");
+    if (p[11] >= f.people.length) return bad("a run's person");
+  }
+});
+export type PlaysFile = z.infer<typeof playsFileSchema>;
+export type PlaysGame = PlaysFile["games"][number];
+export type PlaysPerson = PlaysFile["people"][number];
+
+interface PlayBase { game: PlaysGame; quarter: number; clock: string | null; down: number | null; distance: number | null; toEndZone: number | null; yards: number; epa: number }
+export interface PassPlay extends PlayBase {
+  /** Yards past the line of scrimmage where the ball came down or was caught; null when nflverse has none. */
+  airYards: number | null;
+  side: (typeof PASS_SIDES)[number] | null;
+  result: PassResult;
+  yac: number | null;
+  passer: PlaysPerson;
+  receiver: PlaysPerson | null;
+}
+export interface RunPlay extends PlayBase { gap: (typeof RUN_GAPS)[number] | null; touchdown: boolean; scramble: boolean; runner: PlaysPerson }
+
+type Lists = Pick<PlaysFile, "games" | "people">;
+export const passPlay = (f: Lists, t: PassTuple): PassPlay => ({
+  game: f.games[t[0]]!, quarter: t[1], clock: t[2], down: t[3], distance: t[4], toEndZone: t[5],
+  airYards: t[6], side: t[7] === null ? null : PASS_SIDES[t[7]]!, result: PASS_RESULTS[t[8]]!, yards: t[9], yac: t[10], epa: t[11],
+  passer: f.people[t[12]]!, receiver: t[13] === null ? null : f.people[t[13]]!,
+});
+export const runPlay = (f: Lists, t: RunTuple): RunPlay => ({
+  game: f.games[t[0]]!, quarter: t[1], clock: t[2], down: t[3], distance: t[4], toEndZone: t[5],
+  yards: t[6], gap: t[7] === null ? null : RUN_GAPS[t[7]]!, touchdown: t[8] === 1, scramble: t[9] === 1, epa: t[10], runner: f.people[t[11]]!,
+});
+
+// players/{season}/strips.json: what a Leaders row draws, for every qualified player at once.
+
+/** Counts per yard from a first yard: [first yard, count, next yard's count, ...], or empty. */
+export const yardCountsSchema = z.array(z.number().int()).refine((a) => a.length !== 1, "a first yard with no counts");
+export type YardCounts = z.infer<typeof yardCountsSchema>;
+/** `cells`: three sides (PASS_SIDES), each four results (PASS_RESULTS), by air yards. `unknown`: attempts with no depth or side. */
+export const passStripSchema = z.strictObject({ cells: z.array(z.array(yardCountsSchema).length(4)).length(3), unknown: index });
+export type PassStrip = z.infer<typeof passStripSchema>;
+/** `cells`: seven gaps (RUN_GAPS), each [other runs, touchdowns], by yards gained. Designed runs only, as in the zone tables. */
+export const runStripSchema = z.strictObject({ cells: z.array(z.array(yardCountsSchema).length(2)).length(7), unknown: index });
+export type RunStrip = z.infer<typeof runStripSchema>;
+
+export const stripTableSchema = z.strictObject({
+  /** The whole league's plays, the marks each row is compared with. */
+  league: z.strictObject({ passing: passStripSchema, rushing: runStripSchema }),
+  /** By player id: quarterbacks' throws, receivers' and tight ends' targets, running backs' runs. */
+  passing: z.record(playerId, passStripSchema),
+  receiving: z.record(playerId, passStripSchema),
+  rushing: z.record(playerId, runStripSchema),
+});
+export type StripTable = z.infer<typeof stripTableSchema>;
+export const stripsSchema = z.strictObject({
+  schemaVersion: z.literal(PLAYERS_SCHEMA_VERSION),
+  season: z.number().int(),
+  generatedAt: isoDateTime,
+  reg: stripTableSchema,
+  post: stripTableSchema.nullable(),
+});
+export type Strips = z.infer<typeof stripsSchema>;
+
+/** Yard and count pairs from a YardCounts, zeros left out. */
+export const yardEntries = (c: YardCounts): [yard: number, count: number][] =>
+  c.slice(1).flatMap((n, i): [number, number][] => (n > 0 ? [[c[0]! + i, n]] : []));

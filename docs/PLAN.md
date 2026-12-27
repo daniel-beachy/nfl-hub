@@ -427,6 +427,8 @@ Missing inputs degrade per metric: if Next Gen Stats is unavailable, those colum
 
 ### 10.3 Field charts [F: the `Field` component; O: the pages around it]
 
+**Replaced on 2026-12-21 by the owner's pick:** every throw drawn at its real depth, in three views (Broadcast, Side, Overhead). The design is in `docs/cruise-queue.md` ("The look") and `docs/design/players-mockup.html`, and the plays come from `players/{season}/plays/` and `strips.json` (`docs/DATA-CONTRACT.md` 10). The 12-box grid below was the earlier idea.
+
 One reusable SVG `Field` component draws a football field section with yard lines and shades zones by a chosen metric relative to league average, on a diverging scale, with the count in each cell and a tap-through to detail. Passing and receiving use the depth grid above the line of scrimmage; rushing uses gap lanes at the line. It must read clearly at 360 px wide and in both themes. This is the visual signature of the hub, so it gets real design attention.
 
 ## 11. Look and feel (starting point, reviewed with Dan at M1)

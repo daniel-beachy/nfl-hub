@@ -6,6 +6,8 @@ import {
 } from "../../shared/players.ts";
 import { isTeamId, type TeamId } from "../../shared/teams.ts";
 import type { Row } from "../nflverse/read.ts";
+import { buildPlays, type PlaysOutput } from "./plays.ts";
+import { classifyPlay, flag, get, n0, num, roundTo, runGapIndex, sideOf, st, str } from "./rows.ts";
 
 // Player analytics for one season (plan 10.1, M3-1): nflverse rows in, the season's files
 // out (shared/players.ts, docs/DATA-CONTRACT.md 10). Pure: no I/O, every file validated
@@ -20,6 +22,9 @@ export const PBP_COLUMNS = [
   "game_id", "play_id", "season_type", "week", "posteam", "play_type", "pass", "qb_scramble", "sack", "two_point_attempt",
   "passer_id", "rusher_id", "receiver_id", "qb_epa", "epa", "success", "cpoe", "air_yards", "yards_gained", "complete_pass",
   "interception", "pass_touchdown", "rush_touchdown", "pass_location", "run_location", "run_gap",
+  // For the play lists (plays.ts).
+  "qtr", "time", "down", "ydstogo", "yardline_100", "defteam", "yards_after_catch", "passing_yards", "receiving_yards", "rushing_yards",
+  "passer_player_id", "receiver_player_id", "rusher_player_id",
 ] as const;
 export const STATS_COLUMNS = [
   "player_id", "player_display_name", "position", "position_group", "headshot_url", "season", "week", "season_type", "game_id", "team", "opponent_team",
@@ -49,17 +54,13 @@ export interface SeasonOutput {
   league: League;
   players: PlayerSeason[];
   teams: TeamSeason[];
+  /** Play lists: one per player file, one per team file, and the Leaders strips. */
+  plays: PlaysOutput;
 }
 
 // ---------------------------------------------------------------- small helpers
 
-const num = (v: Row[string] | undefined): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const n0 = (v: Row[string] | undefined): number => num(v) ?? 0;
-const str = (v: Row[string] | undefined): string | null => (typeof v === "string" && v !== "" ? v : null);
-const flag = (v: Row[string] | undefined): boolean => v === 1 || v === true;
 const div = (a: number, b: number): number | undefined => (b > 0 ? a / b : undefined);
-const roundTo = (v: number, d: number) => Number(v.toFixed(d));
-const st = (v: Row[string] | undefined): SeasonType => (v === "REG" ? "reg" : "post");
 /** Box score rows in game order: the regular season by week, then the playoffs. */
 const gameOrder = (a: Row, b: Row) => (st(a.season_type) === st(b.season_type) ? n0(a.week) - n0(b.week) : st(a.season_type) === "reg" ? -1 : 1);
 
@@ -80,23 +81,12 @@ export function passerRating(comp: number, att: number, yds: number, td: number,
 // ---------------------------------------------------------------- zones
 
 const depthOf = (air: number | null) => (air === null ? null : air < 0 ? "behind" : air < 10 ? "short" : air < 20 ? "medium" : "deep");
-const sideOf = (loc: string | null) => (loc === "left" || loc === "middle" || loc === "right" ? loc : null);
 /** Cell index 0..11, depth-major (behind-left, behind-middle, ... deep-right), or null. */
 const passCellIndex = (r: Row): number | null => {
   const d = depthOf(num(r.air_yards));
   const s = sideOf(str(r.pass_location));
   return d === null || s === null ? null : PASS_DEPTHS.indexOf(d) * 3 + PASS_SIDES.indexOf(s);
 };
-/** Gap index 0..6 (left end ... right end), or null. */
-const runGapIndex = (r: Row): number | null => {
-  const loc = str(r.run_location);
-  const gap = str(r.run_gap);
-  if (loc === "middle") return 3;
-  if ((loc !== "left" && loc !== "right") || (gap !== "end" && gap !== "tackle" && gap !== "guard")) return null;
-  const k = gap === "end" ? 0 : gap === "tackle" ? 1 : 2;
-  return loc === "left" ? k : 6 - k;
-};
-
 interface PassAcc { att: number; comp: number; yards: number; td: number; int: number; epa: number }
 interface RunAcc { carries: number; yards: number; td: number; epa: number; success: number }
 interface ZoneAcc { pass: PassAcc[]; passUnknown: number; run: RunAcc[]; runUnknown: number }
@@ -183,28 +173,6 @@ const newPbp = (): PbpAcc => ({
   fDb: 0, pa: 0, paEpa: 0, noPa: 0, noPaEpa: 0, screen: 0, oop: 0, blitzed: 0, fAtt: 0, intWorthy: 0, fTgt: 0, catchable: 0, contested: 0, created: 0,
   zone: newZones(), recZ: newZones(),
 });
-
-const get = <K, V>(m: Map<K, V>, k: K, make: () => V): V => {
-  let v = m.get(k);
-  if (v === undefined) m.set(k, (v = make()));
-  return v;
-};
-
-/** What one play counts as. Exported for tests. */
-export function classifyPlay(r: Row): { dropback: boolean; attempt: boolean; target: boolean; run: boolean } | null {
-  if (flag(r.two_point_attempt)) return null;
-  if (r.play_type !== "pass" && r.play_type !== "run") return null; // no_play (penalties), kneels, spikes, kicks
-  if (num(r.epa) === null) return null;
-  const pass = r.play_type === "pass";
-  const sack = flag(r.sack);
-  const scramble = flag(r.qb_scramble);
-  return {
-    dropback: flag(r.pass) && str(r.passer_id) !== null,
-    attempt: pass && !sack && str(r.passer_id) !== null,
-    target: pass && !sack && str(r.receiver_id) !== null,
-    run: r.play_type === "run" && !scramble && str(r.rusher_id) !== null,
-  };
-}
 
 interface FtnFlags { pa: boolean; screen: boolean; oop: boolean; blitz: boolean; intWorthy: boolean; catchable: boolean; contested: boolean; created: boolean }
 
@@ -849,5 +817,17 @@ export function buildSeason(inp: SeasonInputs): SeasonOutput {
     teamFiles.push(teamSeasonSchema.parse({ schemaVersion: PLAYERS_SCHEMA_VERSION, season, generatedAt: inp.generatedAt, team, reg, post } satisfies TeamSeason));
   }
 
-  return { leaders, league, players: playerFiles, teams: teamFiles };
+  // Names for everyone a play can mention, whatever his position.
+  const people = new Map<string, { name: string; positionGroup: PositionGroup | null }>();
+  for (const [id, r] of latestRow) {
+    const m = meta.get(id);
+    people.set(id, { name: m?.name ?? str(r.player_display_name) ?? str(directory.get(id)?.display_name) ?? id, positionGroup: m?.positionGroup ?? null });
+  }
+  const plays = buildPlays({
+    season, generatedAt: inp.generatedAt, pbp: inp.pbp, people, players: playerFiles.map((p) => p.id), teams: teamFiles.map((t) => t.team),
+    nameOf: (id) => str(directory.get(id)?.display_name) ?? id,
+    qualified: (id, type) => records.get(`${id}|${type}`)?.qualified ?? false, hasPost: leaders.post !== null,
+  });
+
+  return { leaders, league, players: playerFiles, teams: teamFiles, plays };
 }
