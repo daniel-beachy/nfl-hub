@@ -39,17 +39,20 @@ async function open(page: Page, hash: string, prefs?: Record<string, unknown>) {
   await page.goto(`./#/live${hash}`);
 }
 
-/** No element on the page shows a play released after the cutoff (2 s of slack for reading the page while it moves). */
-async function nothingNewer(page: Page, cutoff: number) {
-  const text = await page.locator("main").evaluate((m) => m.textContent ?? "");
-  const leaked = unique.filter((p) => at(p) > cutoff + 2000 && text.includes(p.text!));
-  expect(leaked.map((p) => p.text)).toEqual([]);
-  const ids = await page.locator("[data-play], [data-play-ref]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.play ?? (e as HTMLElement).dataset.playRef));
-  const late = ids.filter((id) => {
-    const p = plays.find((q) => q.id === id);
-    return p && at(p) > cutoff + 2000;
-  });
-  expect(late).toEqual([]);
+/**
+ * No element on the page shows a play released after the page's own cutoff. The cutoff, the
+ * text and the plays are read in one go: in separate calls the replay moves on between them,
+ * and plays that are rightly there by then look like a leak.
+ */
+async function nothingNewer(page: Page) {
+  const now = await page.evaluate(() => ({
+    cutoff: Number(document.querySelector<HTMLElement>("main [data-cutoff]")!.dataset.cutoff),
+    text: document.querySelector("main")!.textContent ?? "",
+    ids: [...document.querySelectorAll<HTMLElement>("[data-play], [data-play-ref]")].map((e) => e.dataset.play ?? e.dataset.playRef),
+  }));
+  expect(now.cutoff).toBeGreaterThan(0);
+  expect(unique.filter((p) => at(p) > now.cutoff && now.text.includes(p.text!)).map((p) => p.text)).toEqual([]);
+  expect(now.ids.filter((id) => plays.some((q) => q.id === id && at(q) > now.cutoff))).toEqual([]);
 }
 
 test.describe("slate (M2-5)", () => {
@@ -83,7 +86,7 @@ test.describe("slate (M2-5)", () => {
       expect(Number(now.wp)).toBeGreaterThan(0);
       expect(now.text).toMatch(/ ball · /);
       expect(now.text).toMatch(/Q\d /);
-      await nothingNewer(page, now.cutoff);
+      await nothingNewer(page);
       await page.waitForTimeout(1500);
     }
     await expect(page).toHaveTitle("Live · NFL Hub");
@@ -120,7 +123,7 @@ test.describe("game page (M2-6)", () => {
       expect(now.points).toBeLessThanOrEqual(visible.length);
       // The newest drive is still going for this viewer: no result shown for it.
       await expect(page.locator("[data-drive]").first()).toHaveAttribute("data-over", "false");
-      await nothingNewer(page, now.cutoff);
+      await nothingNewer(page);
       await expect(page.getByTestId("score")).not.toHaveAttribute("data-last-play", now.last!);
     }
   });
