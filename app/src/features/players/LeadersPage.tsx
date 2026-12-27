@@ -1,10 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { Link, useLocation } from "react-router";
 import { METRIC_BY_ID, playerIndexSchema, playerLeadersSchema, POSITION_GROUPS, QUALIFY, stripsSchema, type LeaderRow, type LeaderTable, type MetricId, type PassStrip, type PlayerLeaders, type PositionGroup, type RunStrip, type SeasonType, type Strips } from "../../../../shared/players.ts";
 import { formatMetric } from "../../lib/metrics.ts";
+import { useAddress } from "../../lib/useAddress.ts";
 import { usePrefs } from "../../lib/prefs.ts";
 import { useData } from "../../lib/useData.ts";
-
 import { SmallStrip, stripRoom } from "../../ui/field/SideView.tsx";
 import { PASS_EXTENT, RUN_EXTENT, smallPeak, xAt } from "../../ui/field/strips.ts";
 import { Notice, PageHeader, Segmented } from "../../ui/primitives.tsx";
@@ -23,7 +23,7 @@ import css from "./Leaders.module.css";
 const PLURAL: Record<PositionGroup, string> = { QB: "quarterbacks", RB: "running backs", WR: "wide receivers", TE: "tight ends" };
 
 export function LeadersPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddress();
   const index = useData("players/index.json", playerIndexSchema);
   const seasons = index?.state === "ok" ? [...index.data.seasons].sort((a, b) => b - a) : [];
   const season = (Number(params.get("season")) || null) ?? seasons[0] ?? null;
@@ -69,7 +69,7 @@ export function LeadersPage() {
 const stripsOf = (s: Strips | null, type: SeasonType, group: PositionGroup): Record<string, PassStrip | RunStrip> => s?.[type]?.[group === "QB" ? "passing" : group === "RB" ? "rushing" : "receiving"] ?? {};
 
 function Leaders({ data, table, type, strips, waiting }: { data: PlayerLeaders; table: LeaderTable; type: SeasonType; strips: Strips | null; /** The drawings are still loading: keep their room. */ waiting: boolean }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddress();
   const box = useRef<HTMLDivElement>(null);
   const choice = useMemo(() => readChoice(params, table.rows), [params, table]);
   const { group, sort, everyone } = choice;
@@ -105,7 +105,7 @@ function Leaders({ data, table, type, strips, waiting }: { data: PlayerLeaders; 
     box.current?.scrollTo({ top: 0, left: 0 });
   };
   const onSort = (id: MetricId) => {
-    change((p) => sortBy(p, choice, id));
+    change((p) => sortBy(p, readChoice(p, table.rows), id));
     top();
   };
   const counted = METRIC_BY_ID[QUALIFY[group].metric].label.toLowerCase();

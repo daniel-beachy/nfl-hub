@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { playerIndexSchema, playerSeasonSchema, QUALIFY, METRIC_BY_ID, type PlayerIndex, type PlayerSeason, type PlayerSeasonType, type SeasonType } from "../../../../shared/players.ts";
 import { getTeam } from "../../../../shared/teams.ts";
 import type { Loaded } from "../../lib/data.ts";
+import { useAddress } from "../../lib/useAddress.ts";
 import { useData } from "../../lib/useData.ts";
 import { Notice, PageHeader } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
@@ -31,7 +32,7 @@ function Headshot({ url }: { url: string | null }) {
 }
 
 export function PlayerPage() {
-  const [params] = useSearchParams();
+  const [params] = useAddress();
   const index = useData("players/index.json", playerIndexSchema);
   return (
     <>
@@ -43,7 +44,7 @@ export function PlayerPage() {
 
 function Player({ index }: { index: Loaded<PlayerIndex> | null }) {
   const { playerId = "" } = useParams();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddress();
   const entry = index?.state === "ok" ? index.data.players.find((p) => p.id === playerId) : undefined;
   const seasons = entry ? Object.keys(entry.seasons).map(Number).sort((a, b) => b - a) : [];
   const asked = Number(params.get("season")) || null;
@@ -116,7 +117,7 @@ function CompareBar({ player, index, vs, other, onPick }: { player: PlayerSeason
 }
 
 function Season({ player, select, index }: { player: PlayerSeason; select: ReactNode; index: readonly IndexPlayer[] | null }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddress();
   const { colorOf } = useTeamColors();
   const field = useRef<HTMLDivElement>(null);
   const wanted: SeasonType = params.get("type") === "post" ? "post" : "reg";

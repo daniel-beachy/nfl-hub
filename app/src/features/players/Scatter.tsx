@@ -1,8 +1,9 @@
 import { scaleLinear } from "d3-scale";
 import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { METRIC_BY_ID, type LeaderTable, type MetricId, type PositionGroup } from "../../../../shared/players.ts";
 import { formatMetric } from "../../lib/metrics.ts";
+import { useAddress } from "../../lib/useAddress.ts";
 import { usePrefs } from "../../lib/prefs.ts";
 import { reachOf, Stepper, useWidth } from "../../ui/field/parts.tsx";
 import { Card, Notice } from "../../ui/primitives.tsx";
@@ -52,7 +53,7 @@ function Axis({ label, value, groups, onChange }: { label: string; value: Metric
 }
 
 export function Scatter({ table, group, plural, query, note }: { table: LeaderTable; group: PositionGroup; plural: string; /** For links to a player. */ query: string; note: ReactNode }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddress();
   const groups = useMemo(() => axisMetrics(group, table.rows), [group, table]);
   const axes = readAxes(params, group, table.rows);
   if (!axes) return <Notice title={`Too few ${plural} have played enough yet`}>The table can list all of them.</Notice>;

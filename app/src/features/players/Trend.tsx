@@ -1,8 +1,8 @@
 import { scaleLinear } from "d3-scale";
 import { useRef, useState, type PointerEvent } from "react";
-import { useSearchParams } from "react-router";
 import { METRIC_BY_ID, type MetricId, type PositionGroup, type SeasonType } from "../../../../shared/players.ts";
 import { formatMetric } from "../../lib/metrics.ts";
+import { useAddress } from "../../lib/useAddress.ts";
 import { Stepper, useWidth } from "../../ui/field/parts.tsx";
 import { Card } from "../../ui/primitives.tsx";
 import { Term } from "../../ui/Term.tsx";
@@ -17,7 +17,7 @@ const M = { top: 10, right: 6, bottom: 24, left: 52 };
 const HEIGHT = 220;
 
 export function Trend({ sides, type, group, onWeek }: { sides: readonly TrendSide[]; type: SeasonType; group: PositionGroup; onWeek: (week: number) => void }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useAddress();
   const box = useRef<HTMLDivElement>(null);
   const width = useWidth(box);
   const [chosen, setChosen] = useState<number | null>(null);

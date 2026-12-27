@@ -9,7 +9,8 @@ const left = new Map<string, number>();
 const HOLD = 3000;
 const READER = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 
-export function useScrollMemory(): void {
+/** Draws nothing: a component of its own, so that a change of address does not redraw the shell. */
+export function ScrollMemory(): null {
   const { key, pathname } = useLocation();
   const type = useNavigationType();
   const holding = useRef(false);
@@ -41,4 +42,5 @@ export function useScrollMemory(): void {
     // Only a change of page moves it, not a change of what the page shows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
+  return null;
 }
