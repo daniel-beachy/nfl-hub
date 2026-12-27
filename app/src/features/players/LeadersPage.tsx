@@ -1,0 +1,250 @@
+import { memo, useMemo, useRef, type CSSProperties, type RefObject } from "react";
+import { Link, useSearchParams } from "react-router";
+import { METRIC_BY_ID, playerIndexSchema, playerLeadersSchema, POSITION_GROUPS, QUALIFY, stripsSchema, type LeaderRow, type LeaderTable, type MetricId, type PassStrip, type PlayerLeaders, type PositionGroup, type RunStrip, type SeasonType, type Strips } from "../../../../shared/players.ts";
+import { formatMetric } from "../../lib/metrics.ts";
+import { usePrefs } from "../../lib/prefs.ts";
+import { useData } from "../../lib/useData.ts";
+
+import { SmallStrip } from "../../ui/field/SideView.tsx";
+import { PASS_EXTENT, RUN_EXTENT, smallPeak, xAt } from "../../ui/field/strips.ts";
+import { Notice, PageHeader, Segmented } from "../../ui/primitives.tsx";
+import { useTeamColors } from "../../ui/theme.ts";
+import { useDocumentTitle } from "../live/parts.tsx";
+import { barText, formatAverage, ranked, readChoice, SET_LABELS, setsOf, sortBy, type Choice, type ColumnSet, type Ranked } from "./leaders.ts";
+import { SeasonSelect, TypeSwitch } from "./parts.tsx";
+import shared from "./Players.module.css";
+import css from "./Leaders.module.css";
+
+// Leaders (#/players?season=2025&pos=RB&sort=stuffRate): every player at a position in one
+// table that sorts by any column, each row with the side view of his plays at the small size.
+
+const PLURAL: Record<PositionGroup, string> = { QB: "quarterbacks", RB: "running backs", WR: "wide receivers", TE: "tight ends" };
+
+export function LeadersPage() {
+  const [params, setParams] = useSearchParams();
+  const index = useData("players/index.json", playerIndexSchema);
+  const seasons = index?.state === "ok" ? [...index.data.seasons].sort((a, b) => b - a) : [];
+  const season = (Number(params.get("season")) || null) ?? seasons[0] ?? null;
+  const file = useData(season === null ? null : `players/${season}/leaders.json`, playerLeadersSchema);
+  const strips = useData(season === null ? null : `players/${season}/strips.json`, stripsSchema);
+  useDocumentTitle("Players");
+
+  const data = file?.state === "ok" ? file.data : null;
+  const wanted: SeasonType = params.get("type") === "post" ? "post" : "reg";
+  const type: SeasonType = data && !data[wanted] ? "reg" : wanted;
+  const set = (key: string, value: string | null) =>
+    setParams((p) => {
+      if (value === null) p.delete(key);
+      else p.set(key, value);
+      return p;
+    });
+  const failed = [file, season === null ? index : null].find((f) => f?.state === "error");
+  return (
+    <>
+      <PageHeader title="Players" note="Who leads at each position, and where the ball goes.">
+        {season !== null && <SeasonSelect season={season} seasons={seasons} onChange={(s) => set("season", String(s))} />}
+        {data?.post && <TypeSwitch type={type} onChange={(t) => set("type", t === "post" ? "post" : null)} />}
+      </PageHeader>
+      {failed?.state === "error" ? (
+        <Notice tone="bad" title="The leaders could not be loaded">{failed.message}</Notice>
+      ) : file?.state === "missing" || index?.state === "missing" ? (
+        <Notice title={season === null ? "Nothing has been published yet" : `Nothing for ${season}`}>Choose another season.</Notice>
+      ) : data ? (
+        <div className={shared.stack}>
+          {type !== wanted && <Notice title={`No playoff games in ${data.season}`}>Showing the regular season.</Notice>}
+          <Leaders data={data} table={data[type]!} type={type} strips={strips?.state === "ok" ? strips.data : null} />
+        </div>
+      ) : (
+        <div className={shared.loading}>
+          <Notice title="Loading…" />
+        </div>
+      )}
+    </>
+  );
+}
+
+const stripsOf = (s: Strips | null, type: SeasonType, group: PositionGroup): Record<string, PassStrip | RunStrip> => s?.[type]?.[group === "QB" ? "passing" : group === "RB" ? "rushing" : "receiving"] ?? {};
+
+function Leaders({ data, table, type, strips }: { data: PlayerLeaders; table: LeaderTable; type: SeasonType; strips: Strips | null }) {
+  const [params, setParams] = useSearchParams();
+  const box = useRef<HTMLDivElement>(null);
+  const choice = useMemo(() => readChoice(params, table.rows), [params, table]);
+  const { group, sort, everyone } = choice;
+  const rows = useMemo(() => ranked(table.rows, choice), [table, choice]);
+  const runs = group === "RB";
+  const extent = runs ? RUN_EXTENT : PASS_EXTENT;
+  // One scale for the position, whoever is shown: a play is as tall in every row.
+  const [byId, peak] = useMemo(() => {
+    const all = stripsOf(strips, type, group);
+    return [all, Math.max(1, ...table.rows.flatMap((r) => (r.positionGroup === group && all[r.id] ? [smallPeak(all[r.id]!, extent)] : [])))];
+  }, [strips, type, group, table, extent]);
+
+  const change = (edit: (p: URLSearchParams) => void, replace = true) =>
+    setParams((p) => {
+      edit(p);
+      return p;
+    }, { replace });
+  const top = () => box.current?.scrollTo({ top: 0 });
+  // A sort belongs to its position and columns.
+  const setGroup = (g: PositionGroup) => {
+    change((p) => {
+      p.set("pos", g);
+      for (const k of ["sort", "dir", "cols"]) p.delete(k);
+    }, false);
+    box.current?.scrollTo({ top: 0, left: 0 });
+  };
+  const setColumns = (s: ColumnSet) => {
+    change((p) => {
+      if (s === "main") p.delete("cols");
+      else p.set("cols", s);
+      for (const k of ["sort", "dir"]) p.delete(k);
+    });
+    box.current?.scrollTo({ top: 0, left: 0 });
+  };
+  const onSort = (id: MetricId) => {
+    change((p) => sortBy(p, choice, id));
+    top();
+  };
+  const counted = METRIC_BY_ID[QUALIFY[group].metric].label.toLowerCase();
+  const metric = METRIC_BY_ID[sort];
+  return (
+    <>
+      <div className={css.controls}>
+        <Segmented label="Position" options={POSITION_GROUPS.map((g) => ({ value: g, label: g }))} value={group} onChange={setGroup} />
+        <Segmented label="Who is listed" options={[{ value: "bar", label: "Qualified" }, { value: "all", label: "Everyone" }]} value={everyone ? "all" : "bar"} onChange={(v) => change((p) => (v === "all" ? p.set("who", "all") : p.delete("who")))} />
+        <label className={shared.pick}>
+          <span>Columns</span>
+          <select value={choice.set} onChange={(e) => setColumns(e.target.value as ColumnSet)}>
+            {setsOf(group, table.rows).map((s) => (
+              <option key={s} value={s}>
+                {SET_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className={css.sorted} role="status">
+        <b>
+          {rows.length} {everyone ? "" : "qualified "}
+          {PLURAL[group]}, by {metric.label.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase())}
+          {metric.higherIsBetter === null ? (choice.dir === "desc" ? ", highest first" : ", lowest first") : choice.dir === (metric.higherIsBetter ? "desc" : "asc") ? ", best first" : ", worst first"}.
+        </b>{" "}
+        {metric.description}
+      </p>
+      {rows.length ? (
+        <Table box={box} rows={rows} choice={choice} table={table} strips={byId} peak={peak} season={data.season} type={type} onSort={onSort} />
+      ) : (
+        <Notice title={`No ${PLURAL[group]} have played enough yet`}>Choose Everyone to see all of them.</Notice>
+      )}
+      <div className={shared.note}>
+        <p>
+          Qualified means {barText(table, group, type, counted, QUALIFY[group].full)}.
+          {everyone && " Players short of that are marked, and have no drawing: a few plays can put anyone on top."}{" "}
+          {type === "reg" && table.qualifyScale < 1 && `Through week ${table.throughWeek}.`}
+        </p>
+        <p className={css.legend}>
+          <span>
+            {runs
+              ? "Beside each name are his called runs by yards gained, one row a gap, from left end at the top to right end."
+              : `Beside each name are ${group === "QB" ? "his throws" : "the throws to him"} by depth, in three rows: left at the top, middle, right.`}{" "}
+            Taller means more plays, on one scale for the whole table.
+          </span>
+          {([["complete", runs ? "Gain" : "Caught"], ["incomplete", runs ? "No gain" : "Not caught"], ["touchdown", "Touchdown"], ...(runs ? [] : [["interception", "Intercepted"] as const])] as const).map(([r, label]) => (
+            <span key={r} className={css.swatch} data-result={r}>
+              {label}
+            </span>
+          ))}
+        </p>
+      </div>
+    </>
+  );
+}
+
+/** Yard marks over the drawings, at the same places as in them. */
+function Scale({ runs }: { runs: boolean }) {
+  const extent = runs ? RUN_EXTENT : PASS_EXTENT;
+  return (
+    <span className={css.scale} aria-hidden="true">
+      {(runs ? [0, 10, 20, 30] : [0, 20, 40]).map((y) => (
+        <span key={y} style={{ left: `${xAt(y, extent, 100)}%` }}>
+          {y}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Table({ box, rows, choice, table, strips, peak, season, type, onSort }: {
+  box: RefObject<HTMLDivElement | null>; rows: readonly Ranked[]; choice: Choice; table: LeaderTable; strips: Record<string, PassStrip | RunStrip>; peak: number; season: number; type: SeasonType; onSort: (id: MetricId) => void;
+}) {
+  const { group, columns, sort, dir } = choice;
+  const { colorOf } = useTeamColors();
+  const { favoriteTeam } = usePrefs();
+  const query = `?season=${season}${type === "post" ? "&type=post" : ""}`;
+  return (
+    // Its own scrolling box, so the names stay at the side and the heads on top.
+    <div ref={box} className={css.box} role="region" aria-label={`Leaders, ${PLURAL[group]}`} tabIndex={0}>
+      <table className={css.table}>
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className={css.who}>
+                <span>Player</span>
+                <Scale runs={group === "RB"} />
+              </span>
+            </th>
+            {columns.map((id) => (
+              <th key={id} scope="col" aria-sort={id !== sort ? undefined : dir === "asc" ? "ascending" : "descending"}>
+                <button type="button" title={METRIC_BY_ID[id].label} onClick={() => onSort(id)}>
+                  <span aria-hidden="true">{METRIC_BY_ID[id].short}</span>
+                  <span className="visually-hidden">{METRIC_BY_ID[id].label}</span>
+                  <i aria-hidden="true">{id !== sort ? "" : dir === "asc" ? "▲" : "▼"}</i>
+                </button>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ row, place }) => (
+            <Row key={row.id} row={row} place={place} columns={columns} sort={sort} strip={strips[row.id] ?? null} peak={peak} query={query} color={colorOf(row.team)} favorite={row.team === favoriteTeam} />
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Average of the qualified</th>
+            {columns.map((id) => {
+              const v = table.averages[group][id];
+              return <td key={id} data-sorted={id === sort}>{v === undefined ? "–" : formatAverage(id, v)}</td>;
+            })}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+const Row = memo(function Row({ row, place, columns, sort, strip, peak, query, color, favorite }: { row: LeaderRow; place: number | null; columns: readonly MetricId[]; sort: MetricId; strip: PassStrip | RunStrip | null; peak: number; query: string; color: string; favorite: boolean }) {
+  return (
+    <tr data-favorite={favorite}>
+      <th scope="row" aria-label={row.name}>
+        <span className={css.who}>
+          <span className={css.name}>
+            <span className={css.place}>{place ?? "–"}</span>
+            <span>
+              <Link to={`/players/${row.id}${query}`}>{row.name}</Link>
+              <small className={css.team} style={{ "--swatch": color } as CSSProperties}>
+                {row.team}
+                {!row.qualified && <em> · few plays</em>}
+              </small>
+            </span>
+          </span>
+          {strip && <SmallStrip strip={strip} peak={peak} name={row.name} />}
+        </span>
+      </th>
+      {columns.map((id) => {
+        const v = row.metrics[id];
+        return <td key={id} data-metric={id} data-sorted={id === sort}>{v === undefined ? "–" : formatMetric(id, v)}</td>;
+      })}
+    </tr>
+  );
+});

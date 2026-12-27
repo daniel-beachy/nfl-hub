@@ -1,0 +1,198 @@
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.sorted {
+  max-width: 60rem;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.sorted b {
+  color: var(--text);
+}
+
+/* The table scrolls inside this box both ways; the page's own bars stay clear of it. */
+.box {
+  position: relative; /* holds the visually hidden heads */
+  overflow: auto;
+  max-height: max(24rem, calc(100dvh - var(--topbar-h) - var(--tabbar-h) - var(--space-5)));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.table {
+  /* Collapsed borders come loose from sticky cells. */
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-2);
+  vertical-align: middle;
+}
+.table td {
+  text-align: right;
+  white-space: nowrap;
+}
+.table tbody tr {
+  background: var(--surface);
+}
+/* The player and his drawing: under each other on a phone, side by side with room. */
+.table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 9.5rem;
+  min-width: 9.5rem;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.who {
+  display: grid;
+  gap: var(--space-1) var(--space-3);
+}
+@media (min-width: 48rem) {
+  .table th:first-child {
+    width: 25rem;
+    min-width: 25rem;
+  }
+  .who {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    align-items: center;
+  }
+}
+.name {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: var(--space-1);
+  align-items: baseline;
+}
+.place {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.team {
+  display: block;
+  font-weight: 400;
+}
+.team::before {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.3rem;
+  border-radius: 50%;
+  background: var(--swatch);
+}
+.team em {
+  font-style: normal;
+}
+.table tbody tr[data-favorite="true"] th:first-child {
+  box-shadow: inset 3px 0 0 var(--team);
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0;
+  background: var(--surface-2);
+  border-bottom-color: var(--border-strong);
+}
+.table thead th:first-child {
+  z-index: 3;
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-2);
+}
+.table thead button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.table thead button:hover,
+.table thead th[aria-sort] {
+  color: var(--text);
+}
+.table thead i {
+  width: 0.75rem;
+  color: var(--accent);
+  font-size: 0.625rem;
+  font-style: normal;
+}
+.table td[data-sorted="true"] {
+  background: var(--surface-2);
+  font-weight: 650;
+}
+.table tfoot th,
+.table tfoot td {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 0;
+  color: var(--text-muted);
+}
+.table tfoot th:first-child {
+  z-index: 2;
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.scale {
+  position: relative;
+  display: block;
+  height: 1rem;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+.scale span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-2);
+}
+.swatch::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.35rem;
+  border-radius: 2px;
+  vertical-align: -1px;
+  background: var(--play-complete);
+}
+.swatch[data-result="incomplete"]::before {
+  background: var(--play-incomplete);
+}
+.swatch[data-result="touchdown"]::before {
+  background: var(--play-touchdown);
+}
+.swatch[data-result="interception"]::before {
+  background: var(--play-interception);
+}
