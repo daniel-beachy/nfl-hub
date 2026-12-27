@@ -1,4 +1,4 @@
-import { PASS_DEPTHS, PASS_SIDES, type LeftOut, type PassPlay, type PassResult, type PassZones } from "../../../../shared/players.ts";
+import { PASS_DEPTHS, PASS_SIDES, RUN_GAP_LABELS, RUN_GAPS, type LeftOut, type PassPlay, type PassResult, type PassZones, type PlaysGame, type RunPlay, type RunZones } from "../../../../shared/players.ts";
 import { downLabel, periodLabel } from "../../lib/periods.ts";
 
 // What the field says, apart from where it draws it: words for a play, and the numbers of
@@ -18,6 +18,13 @@ export function placed(play: PassPlay): PlacedPlay | null {
 export const signed = (v: number, digits = 2) => `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(digits)}`;
 const yardsText = (n: number) => (n === 0 ? "no gain" : `${n < 0 ? `loss of ${-n}` : n} ${Math.abs(n) === 1 ? "yard" : "yards"}`);
 
+const whenText = (p: { game: PlaysGame; quarter: number; clock: string | null; down: number | null; distance: number | null }) =>
+  [
+    `${p.game.seasonType === "post" ? "Playoffs" : `Week ${p.game.week}`} ${p.game.home ? "vs" : "at"} ${p.game.opponent}`,
+    `${periodLabel(p.quarter)}${p.clock ? ` ${p.clock.replace(/^0/, "")}` : ""}`,
+    downLabel(p.down, p.distance),
+  ].filter(Boolean).join(", ");
+
 export interface PlayText { title: string; who: string; where: string; when: string; epa: string }
 export function describePass(p: PassPlay): PlayText {
   const caught = p.result === "complete" || p.result === "touchdown";
@@ -27,14 +34,34 @@ export function describePass(p: PassPlay): PlayText {
     title: `${RESULT_LABELS[p.result]}${caught ? `, ${yardsText(p.yards)}` : ""}`,
     who: `${p.passer.name}${p.receiver ? ` to ${p.receiver.name}` : ""}`,
     where: [place, p.side, caught && p.yac ? `${p.yac} after the catch` : null].filter(Boolean).join(", "),
-    when: [
-      `${p.game.seasonType === "post" ? "Playoffs" : `Week ${p.game.week}`} ${p.game.home ? "vs" : "at"} ${p.game.opponent}`,
-      `${periodLabel(p.quarter)}${p.clock ? ` ${p.clock.replace(/^0/, "")}` : ""}`,
-      downLabel(p.down, p.distance),
-    ].filter(Boolean).join(", "),
+    when: whenText(p),
     epa: `EPA ${signed(p.epa)}`,
   };
 }
+
+export function describeRun(r: RunPlay): PlayText {
+  const gained = yardsText(r.yards);
+  return {
+    title: r.touchdown ? `Touchdown, ${gained}` : `${gained[0]!.toUpperCase()}${gained.slice(1)}`,
+    who: r.runner.name,
+    where: [r.scramble ? "Scramble" : null, r.gap && RUN_GAP_LABELS[r.gap].toLowerCase()].filter(Boolean).join(", "),
+    when: whenText(r),
+    epa: `EPA ${signed(r.epa)}`,
+  };
+}
+
+export interface GapNumbers { label: string; runs: number; yards: number; perRun: number | null; touchdowns: number; epaEach: number | null; league: { perRun: number | null; epaEach: number | null } | null }
+/** The seven gaps, the offense's left end first, beside the league's. */
+export const gapNumbers = (runs: readonly RunPlay[], league: RunZones | null): GapNumbers[] =>
+  RUN_GAPS.map((gap, i) => {
+    const mine = runs.filter((r) => r.gap === gap);
+    const yards = mine.reduce((t, r) => t + r.yards, 0);
+    const l = league?.cells[i];
+    return {
+      label: RUN_GAP_LABELS[gap], runs: mine.length, yards, perRun: mine.length ? yards / mine.length : null, touchdowns: mine.filter((r) => r.touchdown).length,
+      epaEach: mine.length ? mine.reduce((t, r) => t + r.epa, 0) / mine.length : null, league: l ? { perRun: l.yardsPerCarry, epaEach: l.epaPerCarry } : null,
+    };
+  });
 
 export interface ZoneNumbers {
   label: string;

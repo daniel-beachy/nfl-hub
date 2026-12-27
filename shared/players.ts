@@ -517,11 +517,11 @@ export const yardCountsSchema = z.array(z.number().int()).refine((a) => a.length
 export type YardCounts = z.infer<typeof yardCountsSchema>;
 /** One yard per play, lowest first: shorter than counts for the rare results. */
 const yardListSchema = z.array(z.number().int());
-/** `cells`: three sides (PASS_SIDES), each by result (PASS_RESULTS): counts of incompletions and completions by air yards, then every touchdown's and interception's air yards. `unknown`: attempts with no depth or side. */
-export const passStripSchema = z.strictObject({ cells: z.array(z.tuple([yardCountsSchema, yardCountsSchema, yardListSchema, yardListSchema])).length(3), unknown: index });
+/** `cells`: three sides (PASS_SIDES), each by result (PASS_RESULTS): counts of incompletions and completions by air yards, then every touchdown's and interception's air yards. `unknown`: attempts with no depth or side, absent when there are none. */
+export const passStripSchema = z.strictObject({ cells: z.array(z.tuple([yardCountsSchema, yardCountsSchema, yardListSchema, yardListSchema])).length(3), unknown: index.optional() });
 export type PassStrip = z.infer<typeof passStripSchema>;
-/** `cells`: seven gaps (RUN_GAPS), each the counts of other runs by yards gained, then every touchdown's yards. Designed runs only, as in the zone tables. */
-export const runStripSchema = z.strictObject({ cells: z.array(z.tuple([yardCountsSchema, yardListSchema])).length(7), unknown: index });
+/** `cells`: seven gaps (RUN_GAPS), each the counts of other runs by yards gained, then every touchdown's yards. Designed runs only, as in the zone tables. `unknown`: runs with no gap, absent when none. */
+export const runStripSchema = z.strictObject({ cells: z.array(z.tuple([yardCountsSchema, yardListSchema])).length(7), unknown: index.optional() });
 export type RunStrip = z.infer<typeof runStripSchema>;
 
 export const stripTableSchema = z.strictObject({

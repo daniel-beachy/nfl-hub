@@ -42,7 +42,6 @@
 }
 .tip {
   position: absolute;
-  width: 16.5rem;
   transform: translateY(calc(-100% - 1rem));
   padding: var(--space-2) var(--space-3);
   display: grid;
@@ -176,4 +175,13 @@
 .table td small {
   display: block;
   white-space: nowrap;
+}
+.small {
+  min-width: 0;
+}
+.small canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
 }

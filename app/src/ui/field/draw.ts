@@ -74,13 +74,13 @@ export interface Scene {
   league: LeagueMode;
   colors: FieldColors;
 }
-export interface Hit { x: number; y: number; play: PlacedPlay }
+export interface Hit<T> { x: number; y: number; play: T }
 
 const SIDE_LABELS = ["Left", "Middle", "Right"] as const;
 const font = (px: number, weight = 500) => `${weight} ${px}px system-ui, sans-serif`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-export function drawField(g: CanvasRenderingContext2D, s: Scene): Hit[] {
+export function drawField(g: CanvasRenderingContext2D, s: Scene): Hit<PlacedPlay>[] {
   const { size: { width: W, height: H }, extent: { lo, hi }, colors: c } = s;
   const { at, scaleAt } = projection(s.extent, s.camera, s.size);
   const above = rise(s.camera, s.tilted);
@@ -181,7 +181,7 @@ export function drawField(g: CanvasRenderingContext2D, s: Scene): Hit[] {
       line([x, p.depth], [x, Math.min(hi, p.depth + yac)], c.result[result], hot ? 2.2 : 1.2);
     }
   }
-  const hits: Hit[] = [];
+  const hits: Hit<PlacedPlay>[] = [];
   for (const p of ordered) {
     const [x, y] = at(place.get(p)!, p.depth);
     const near = Math.max(0.65, Math.min(1.25, scaleAt(p.depth) / yard));

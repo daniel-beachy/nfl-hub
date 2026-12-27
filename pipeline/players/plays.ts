@@ -78,7 +78,7 @@ function passStrip(plays: readonly Play[]): PassStrip {
     if (side === null || air === null) unknown++;
     else cells[side]![resultOf(row)]!.push(air);
   }
-  return { cells: cells.map(([inc, comp, td, int]) => [yardCounts(inc!), yardCounts(comp!), sorted(td!), sorted(int!)]), unknown };
+  return { cells: cells.map(([inc, comp, td, int]) => [yardCounts(inc!), yardCounts(comp!), sorted(td!), sorted(int!)]), ...(unknown > 0 && { unknown }) };
 }
 const runYards = (r: Row) => num(r.rushing_yards) ?? n0(r.yards_gained);
 function runStrip(plays: readonly Play[]): RunStrip {
@@ -90,7 +90,7 @@ function runStrip(plays: readonly Play[]): RunStrip {
     if (gap === null) unknown++;
     else cells[gap]![flag(row.rush_touchdown) ? 1 : 0]!.push(runYards(row));
   }
-  return { cells: cells.map(([runs, td]) => [yardCounts(runs!), sorted(td!)]), unknown };
+  return { cells: cells.map(([runs, td]) => [yardCounts(runs!), sorted(td!)]), ...(unknown > 0 && { unknown }) };
 }
 
 // ---------------------------------------------------------------- the build
