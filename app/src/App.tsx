@@ -1,16 +1,13 @@
-import { lazy } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router";
+import { LivePage } from "./features/live/LivePage.tsx";
+import { PlayersPage } from "./features/players/PlayersPage.tsx";
+import { SeasonPage } from "./features/season/SeasonPage.tsx";
+import { StatusPage } from "./features/status/StatusPage.tsx";
+import { StyleguidePage } from "./features/styleguide/StyleguidePage.tsx";
 import { Shell } from "./ui/Shell.tsx";
 
 // Hash routing, so any URL reloads on GitHub Pages without a 404 trick.
-// Each area is a file of its own, loaded when it is first opened (Shell waits for it).
 // Each area owns everything under its path ("/season/*"); add its sub-routes inside it.
-const LivePage = lazy(() => import("./features/live/LivePage.tsx").then((m) => ({ default: m.LivePage })));
-const PlayersPage = lazy(() => import("./features/players/PlayersPage.tsx").then((m) => ({ default: m.PlayersPage })));
-const SeasonPage = lazy(() => import("./features/season/SeasonPage.tsx").then((m) => ({ default: m.SeasonPage })));
-const StatusPage = lazy(() => import("./features/status/StatusPage.tsx").then((m) => ({ default: m.StatusPage })));
-const StyleguidePage = lazy(() => import("./features/styleguide/StyleguidePage.tsx").then((m) => ({ default: m.StyleguidePage })));
-
 export function App() {
   return (
     <HashRouter>

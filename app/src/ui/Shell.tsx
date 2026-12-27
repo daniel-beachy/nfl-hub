@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Link, NavLink, Outlet } from "react-router";
 import { setPrefs, usePrefs } from "../lib/prefs.ts";
 import { LiveIcon, MoonIcon, PlayersIcon, SeasonIcon, SunIcon } from "./icons.tsx";
-import { PageBoundary } from "./PageBoundary.tsx";
 import { TeamPicker } from "./TeamPicker.tsx";
 import { useApplyTheme } from "./theme.ts";
 import { ScrollMemory } from "./ScrollMemory.tsx";
@@ -31,7 +30,6 @@ function ThemeToggle() {
 
 export function Shell() {
   useApplyTheme();
-  const area = useLocation().pathname.split("/")[1] ?? "";
   return (
     <div className={css.shell}>
       <ScrollMemory />
@@ -67,9 +65,7 @@ export function Shell() {
         </div>
       </header>
       <main id="main" className={css.main} tabIndex={-1}>
-        <PageBoundary area={area}>
-          <Outlet />
-        </PageBoundary>
+        <Outlet />
       </main>
       <footer className={css.footer}>
         <Link to="/status">Data status</Link>
