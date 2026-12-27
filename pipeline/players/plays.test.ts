@@ -74,7 +74,7 @@ describe("play lists", () => {
     expect(file(WR).targets!.plays.map((p) => p[9])).toEqual([8, 8, 0, 12, 8]);
   });
   it("takes the receiver from the league's id, and a touchdown after a lateral only for the passer (QA-M3-1, QA-M3-2)", () => {
-    const o = build({ pbp: [play({ receiver_id: RB }), play({ pass_touchdown: 1, td_player_id: TACKLE })] });
+    const o = build({ pbp: [play({ receiver_id: RB }), play({ pass_touchdown: 1, yards_gained: 75, passing_yards: 75, receiving_yards: 8 })] });
     const of = (id: string) => o.players.find((p) => p.id === id)!;
     expect(of(RB).targets).toBeUndefined();
     expect(of(WR).targets!.plays.map((p) => p[8])).toEqual([1, 1]);

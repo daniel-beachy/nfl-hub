@@ -163,13 +163,13 @@ describe("buildSeason", () => {
     expect(m(TRADED).metrics.designedRuns).toBe(2);
   });
   it("gives a touchdown after a lateral to nobody's target, but keeps it for the passer (QA-M3-2)", () => {
-    const scored = (td: string) => {
-      const o = buildSeason(base({ pbp: [...pbp, play({ play_id: 11, pass_touchdown: 1, td_player_id: td })] }));
+    const scored = (own: number) => {
+      const o = buildSeason(base({ pbp: [...pbp, play({ play_id: 11, pass_touchdown: 1, yardline_100: 21, yards_gained: 21, receiving_yards: own })] }));
       const td2 = (id: string, k: "passing" | "receiving") => o.players.find((p) => p.id === id)!.reg!.zones[k]!.cells.reduce((t, c) => t + c.td, 0);
       return [td2(QB, "passing"), td2(WR, "receiving")];
     };
-    expect(scored(WR)).toEqual([1, 1]);
-    expect(scored(RB)).toEqual([1, 0]);
+    expect(scored(21)).toEqual([1, 1]);
+    expect(scored(1)).toEqual([1, 0]);
   });
   it("has a weekly line for a game with snaps and no statistic (QA-M3-6)", () => {
     const withSnaps = buildSeason(base({
