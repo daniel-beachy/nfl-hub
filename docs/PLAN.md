@@ -434,12 +434,17 @@ Missing inputs degrade per metric: if Next Gen Stats is unavailable, those colum
 - **Second half (P5):** the play list (`PlayList.tsx`, order in `list=best|worst`), "Play the season" (`season.ts`; the week it rests on is `to` in the address), week by week (`Trend.tsx`, `trend={metric}`; the dashed line is the average a game for totals and the season's rate for rates) and comparing with one other player (`vs={id}`, same season). A field, a list and a second field follow one choice when they are given the same `state` (`usePlayState`, `ui/field/parts.tsx`).
 - **Comparing:** both sides get the same `extent` and `peak`, worked out from every play of both. Quarterbacks are offered only quarterbacks, everyone else only each other. Only numbers both have are shown. The first player is solid (`--side-a`), the second open (`--side-b`), never color alone.
 - **`PlayerSearch`** (`PlayerSearch.tsx`, matching in `search.ts`) finds a player by name and is ready for the site-wide search (P9).
-- `#/players` itself is still a placeholder until Leaders (P7), so player and team pages are reached only by a direct link or from each other.
 
 **The team page is built (P6, `TeamPage.tsx`, `#/players/team/{id}`).** Quarterbacks (with the weeks each one threw), runners and receivers side by side, and the player page's field card (`FieldCard`, with `team`) on the team's play list, where one man is picked out with `who={id}`.
 
 - **Shares here are not the files' `targetShare` and `carryShare`.** Those count only the games a man played, so a team's add up to about 120%. `team.ts` works out each man's share of the whole season's targets or called runs from the play list, which adds up to 100%, and the page says so.
 - **Someone with no player file** (a cornerback who catches passes: 45 targets for Jacksonville in 2025) is in the list all the same, with numbers from the plays and no link.
+
+**The leaders table is built (P7, `LeadersPage.tsx`, `#/players`).** Position tabs, any column sorts (best first, pressed again the other way), Qualified or All, sets of columns, and each man's plays from `strips.json` beside his name.
+
+- **The address:** `pos`, `cols` (`main` left out, or a metric group), `sort`, `dir` (only when not best first), `who=all`, with `season` and `type=post` as on the other pages. `leaders.ts` reads and writes it, and orders the rows (tested).
+- **Averages are worked out from the rows (`averageOf`), not read from `leaders.json`,** whose averages are rounded like the metric itself (15.3 touchdowns is stored as 15). The scatter's crosshairs (P8) should use the same function.
+- **The table scrolls in its own box,** so names, heads and the average stay in sight. A column nobody at the position has a number for is not there.
 
 ### 10.3 Field charts [F: the `Field` component; O: the pages around it]
 
