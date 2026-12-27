@@ -76,17 +76,17 @@ for (const type of ["reg", "post"] as const) {
 test("both axes change, a link keeps them, and another position has its own", async ({ page }) => {
   await open(page, "season=2025&pos=RB");
   await page.getByLabel(/^Up/).selectOption("stuffRate");
-  await page.getByLabel("Across").selectOption("carries");
+  await page.getByLabel(/^Across/).selectOption("carries");
   await expect(page).toHaveURL(/y=stuffRate&x=carries$/);
   await expect(page.getByRole("heading", { name: "Stuff rate against carries" })).toBeVisible();
   await placed(page, "RB", "reg", ["carries", "stuffRate"]);
   await page.reload();
-  await expect(page.getByLabel("Across")).toHaveValue("carries");
+  await expect(page.getByLabel(/^Across/)).toHaveValue("carries");
   await page.getByRole("button", { name: "QB", exact: true }).click();
-  await expect(page.getByLabel("Across")).toHaveValue("cpoe");
+  await expect(page.getByLabel(/^Across/)).toHaveValue("cpoe");
   await expect(page).not.toHaveURL(/carries/);
   await page.goBack();
-  await expect(page.getByLabel("Across")).toHaveValue("carries");
+  await expect(page.getByLabel(/^Across/)).toHaveValue("carries");
 });
 
 test("a dot is read and opens its player; so does stepping, and the table under it", async ({ page }) => {
