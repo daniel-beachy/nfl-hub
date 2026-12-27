@@ -488,8 +488,129 @@
   gap: 0 var(--space-3);
 }
 .scroll {
+  position: relative; /* holds the visually hidden heads inside the box that scrolls */
   overflow-x: auto;
 }
 .scroll td small {
   display: block;
+}
+
+.teamName {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.teamName::before {
+  content: "";
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--swatch);
+}
+/* The three groups side by side where three tables fit. */
+.rooms {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 48rem) {
+  .rooms {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+  }
+  /* Receivers, the longest list, beside the other two. */
+  .rooms > :last-child {
+    grid-area: 1 / 2 / span 2;
+  }
+}
+@media (min-width: 76rem) {
+  .rooms {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+  .rooms > :last-child {
+    grid-area: auto;
+  }
+}
+.room th,
+.room td {
+  padding-right: var(--space-2);
+}
+.room th:not(:first-child),
+.room td {
+  text-align: right;
+}
+.room thead th {
+  vertical-align: bottom;
+  text-transform: none;
+  letter-spacing: 0;
+}
+/* No room for the buttons on a phone; the field's own "Player" list does the same. */
+@media (max-width: 30rem) {
+  .room th:last-child,
+  .room td:last-child {
+    display: none;
+  }
+}
+.more {
+  margin-top: var(--space-3);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-size: var(--text-sm);
+}
+@media (pointer: coarse) {
+  .more {
+    min-height: var(--tap);
+    margin: 0;
+  }
+}
+.room tbody th {
+  width: 40%;
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.room tbody th > small {
+  display: block;
+  font-weight: 400;
+}
+.room td:last-child,
+.room th:last-child {
+  padding-right: 0;
+}
+.share {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 400;
+}
+.share > span {
+  height: 0.375rem;
+  min-width: 2px;
+  background: var(--accent);
+  border-radius: var(--radius-full);
+}
+.show {
+  height: 1.75rem;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+}
+.show[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+@media (pointer: coarse) {
+  .show {
+    height: 2.25rem;
+    padding: 0 var(--space-3);
+  }
 }
