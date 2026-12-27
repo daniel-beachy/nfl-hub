@@ -5,6 +5,7 @@ import { teamsInDivision } from "../../../../shared/teams.ts";
 import { usePrefs } from "../../lib/prefs.ts";
 import { Badge, Card, Grid, Notice, PageHeader, Segmented } from "../../ui/primitives.tsx";
 import { SURFACE, teamColor } from "../../ui/theme.ts";
+import { FieldDemo } from "./FieldDemo.tsx";
 import css from "./Styleguide.module.css";
 
 // Hidden page (#/styleguide): every token and building block in one place, for Dan's
@@ -48,6 +49,8 @@ export function StyleguidePage() {
           </div>
         </Card>
       </Grid>
+      <div className={css.gap} />
+      <FieldDemo />
       <div className={css.gap} />
       <Card title="Team colors on this theme">
         <p className={css.note}>Each team as a chart line and as text, with its contrast against the card surface (3.0 is the minimum).</p>

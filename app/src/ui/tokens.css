@@ -25,6 +25,19 @@
   /* The favorite team's readable color; ui/theme.ts overrides it. Neutral when none. */
   --team: var(--accent);
 
+  /* The football field (ui/field): turf stripes, lines, and how a play ended. */
+  --field-1: #12211b;
+  --field-2: #172a22;
+  --field-line: #3d5a4d;
+  --field-line-strong: #86a899;
+  --play-complete: #5b9dff;
+  --play-touchdown: #e3b341;
+  --play-interception: #ff6bb0;
+  --play-incomplete: #8fa79c;
+  /* More or less than the league, on the field. */
+  --field-more: #f0924a;
+  --field-less: #a08cf5;
+
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
@@ -69,6 +82,16 @@
   --ok: #136640;
   --warn: #7a5500;
   --bad: #c62a2f;
+  --field-1: #e9f1ea;
+  --field-2: #dde8df;
+  --field-line: #aac0b0;
+  --field-line-strong: #4d6b58;
+  --play-complete: #1d66c9;
+  --play-touchdown: #8f5f00;
+  --play-interception: #b3145a;
+  --play-incomplete: #5f7768;
+  --field-more: #c2570c;
+  --field-less: #5b45c9;
   --shadow: 0 8px 28px rgb(20 24 29 / 0.16);
   --scrim: rgb(20 24 29 / 0.4);
 }

@@ -1,0 +1,179 @@
+.field {
+  margin: 0;
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.league {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.stage {
+  position: relative;
+  /* Field.tsx sets the height as the camera moves. */
+  min-height: 18.75rem;
+}
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-sm);
+  /* Up and down still scrolls the page; sideways turns the field. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.stage canvas[data-turns="true"] {
+  cursor: grab;
+}
+.stage canvas[data-turns="true"]:active {
+  cursor: grabbing;
+}
+.tip {
+  position: absolute;
+  width: 16.5rem;
+  transform: translateY(calc(-100% - 1rem));
+  padding: var(--space-2) var(--space-3);
+  display: grid;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  pointer-events: none;
+  z-index: 2;
+}
+.tip strong {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.tip small {
+  font-size: var(--text-xs);
+}
+.tip[data-below="true"] {
+  transform: translateY(1rem);
+}
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.stepper span {
+  min-width: 4.5rem;
+  text-align: center;
+}
+.stepper button {
+  min-width: 2.25rem;
+  height: 2.125rem;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--text);
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+.stepper .reset {
+  font-size: var(--text-sm);
+}
+.stepper button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+.results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.results button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.125rem;
+  padding: 0 var(--space-3);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+}
+.results button[aria-pressed="false"] {
+  background: none;
+  border-style: dashed;
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+.results button[aria-pressed="false"] .mark {
+  opacity: 0.4;
+}
+@media (pointer: coarse) {
+  .stepper button,
+  .results button {
+    height: var(--tap);
+  }
+  .stepper button {
+    min-width: var(--tap);
+  }
+}
+.mark {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  overflow: visible;
+  flex: none;
+}
+.mark[data-result="complete"] {
+  fill: var(--play-complete);
+}
+.mark[data-result="touchdown"] {
+  fill: var(--play-touchdown);
+}
+.mark[data-result="incomplete"] {
+  stroke: var(--play-incomplete);
+}
+.mark[data-result="interception"] {
+  stroke: var(--play-interception);
+}
+.caption {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  max-width: 48rem;
+}
+.table summary {
+  color: var(--accent);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  padding: var(--space-2) 0;
+}
+.table > div {
+  overflow-x: auto;
+}
+.table table {
+  min-width: 34rem;
+}
+.table tbody th {
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.table td small {
+  display: block;
+  white-space: nowrap;
+}
