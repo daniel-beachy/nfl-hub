@@ -15,7 +15,11 @@ export function placed(play: PassPlay): PlacedPlay | null {
   return { play, depth: play.airYards, side: PASS_SIDES.indexOf(play.side) as 0 | 1 | 2 };
 }
 
-export const signed = (v: number, digits = 2) => `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(digits)}`;
+/** "+0.34", "−0.42", and plain "0.00" for anything that rounds to zero. */
+export const signed = (v: number, digits = 2) => {
+  const t = Math.abs(v).toFixed(digits);
+  return Number(t) === 0 ? t : `${v < 0 ? "−" : "+"}${t}`;
+};
 const yardsText = (n: number) => (n === 0 ? "no gain" : `${n < 0 ? `loss of ${-n}` : n} ${Math.abs(n) === 1 ? "yard" : "yards"}`);
 
 const whenText = (p: { game: PlaysGame; quarter: number; clock: string | null; down: number | null; distance: number | null }) =>

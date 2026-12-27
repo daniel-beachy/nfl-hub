@@ -1,6 +1,7 @@
 .field {
   margin: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* or an open table under the field makes the page as wide as itself */
   gap: var(--space-3);
   min-width: 0;
 }
@@ -152,6 +153,28 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
   max-width: 48rem;
+}
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.key span::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: var(--space-2);
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.key [data-side="more"]::before {
+  background: var(--field-more);
+}
+.key [data-side="less"]::before {
+  background: var(--field-less);
 }
 .table summary {
   color: var(--accent);

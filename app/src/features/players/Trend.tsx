@@ -7,7 +7,7 @@ import { Stepper, useWidth } from "../../ui/field/parts.tsx";
 import { Card } from "../../ui/primitives.tsx";
 import { Term } from "../../ui/Term.tsx";
 import { GROUP_LABELS } from "./headline.ts";
-import { isTotal, TREND_DEFAULT, trendMetrics, trendWeeks, usual, usualDigits, type TrendSide } from "./trend.ts";
+import { isTotal, TREND_DEFAULT, trendMetrics, trendWeeks, usual, usualDigits, weekValue, type TrendSide } from "./trend.ts";
 import css from "./Players.module.css";
 
 // One number, week by week, as bars from zero, with the season's own figure as a dashed line.
@@ -35,10 +35,10 @@ export function Trend({ sides, type, group, onWeek }: { sides: readonly TrendSid
 
   const series = sides.map((s) => {
     const by = new Map(s.weeks.map((w) => [w.week, w]));
-    return { ...s, at: (week: number) => by.get(week), usual: usual(id, s.season) };
+    return { ...s, at: (week: number) => by.get(week), value: (week: number) => weekValue(id, by.get(week)), usual: usual(id, s.season) };
   });
   const usualText = (v: number) => (isTotal(id) ? `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(usualDigits(id))} a game` : `${formatMetric(id, v)} over the ${type === "reg" ? "season" : "playoffs"}`);
-  const values = series.flatMap((s) => [...s.weeks.flatMap((w) => w.metrics[id] ?? []), ...(s.usual === null ? [] : [s.usual])]);
+  const values = series.flatMap((s) => [...s.weeks.flatMap((w) => weekValue(id, w) ?? []), ...(s.usual === null ? [] : [s.usual])]);
   const [lo, hi] = [Math.min(0, ...values), Math.max(0, ...values)];
   const innerW = Math.max(0, width - M.left - M.right);
   const innerH = HEIGHT - M.top - M.bottom;
@@ -58,7 +58,7 @@ export function Trend({ sides, type, group, onWeek }: { sides: readonly TrendSid
   const week = index < 0 ? null : chosen;
   const say = (s: (typeof series)[number], w: number) => {
     const g = s.at(w);
-    const v = g?.metrics[id];
+    const v = s.value(w);
     return { game: g && `${g.team} against ${g.opponent}`, value: v === undefined ? null : formatMetric(id, v) };
   };
   const groups = Object.entries(GROUP_LABELS).map(([g, label]) => ({ label, ids: metrics.filter((m) => METRIC_BY_ID[m].group === g) })).filter((g) => g.ids.length);
@@ -110,7 +110,7 @@ export function Trend({ sides, type, group, onWeek }: { sides: readonly TrendSid
                 {series.map((s, k) => (
                   <g key={s.id} className={css.bars} data-side={k}>
                     {weeks.map((w, i) => {
-                      const v = s.at(w)?.metrics[id];
+                      const v = s.value(w);
                       if (v === undefined) return null;
                       // Zero is a number too: it gets a sliver, a week without one gets nothing.
                       const h = Math.max(2, Math.abs(y(v) - y(0)));

@@ -208,9 +208,13 @@ export function drawField(g: CanvasRenderingContext2D, s: Scene): Hit<PlacedPlay
       const share = s.league === "share";
       const mine = share ? pct(z.share) : z.throws < FEW ? "few" : signed(z.epaEach!);
       const league = share ? pct(z.league.share) : z.league.epaEach === null ? null : signed(z.league.epaEach);
-      const theirs = league === null ? "" : `${small ? "vs" : "league"} ${league}`;
       text(mine, [x, y - 7], small ? 14 : 17, c.text, 700);
-      text(theirs, [x, y + 9], 12, c.text);
+      if (league === null) return;
+      // The longest form that stays inside its own zone: far zones are narrow when the field is tilted.
+      g.font = font(12);
+      const room = scaleAt(middles[Math.floor(i / 3)]!) * THIRD - 6;
+      const forms = [`league ${league}`, `vs ${league}`, league];
+      text(forms.find((f) => g.measureText(f).width <= room) ?? league, [x, y + 9], 12, c.text);
     });
   } else {
     SIDE_LABELS.forEach((name, side) => {

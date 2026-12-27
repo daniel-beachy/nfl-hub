@@ -1,9 +1,11 @@
-import { useMemo } from "react";
+import { useMemo, useRef, type RefObject } from "react";
 import type { LeftOut, PassPlay, PassZones } from "../../../../shared/players.ts";
 import type { FieldView } from "../../lib/prefs.ts";
+import { useKeptFocus } from "../../lib/useKeptFocus.ts";
 import { Segmented } from "../primitives.tsx";
 import { Field } from "./Field.tsx";
 import { passExtent, type Extent } from "./geometry.ts";
+import type { LeagueMode } from "./model.ts";
 import type { PlayState } from "./parts.tsx";
 import { passPeak, PassSideView } from "./SideView.tsx";
 
@@ -28,15 +30,32 @@ export interface PassFieldProps {
   extent?: Extent;
   peak?: number;
   state?: PlayState;
+  /** The league comparison, when the page keeps the choice; left out, the field keeps its own. */
+  mode?: LeagueMode;
+  onMode?: (m: LeagueMode) => void;
 }
 
-export const ViewSwitch = ({ view, onView }: { view: FieldView; onView: (v: FieldView) => void }) => <Segmented label="View" options={VIEWS} value={view} onChange={onView} />;
+export function ViewSwitch({ view, onView, choseRef }: { view: FieldView; onView: (v: FieldView) => void; /** Set when the switch belongs to a field that another view replaces: see useKeptFocus. */ choseRef?: RefObject<boolean> }) {
+  const box = useKeptFocus<HTMLDivElement>(choseRef, (b) => b.querySelector<HTMLElement>("[aria-pressed='true']"));
+  return (
+    <div ref={box}>
+      <Segmented
+        label="View" options={VIEWS} value={view}
+        onChange={(v) => {
+          if (choseRef) choseRef.current = true;
+          onView(v);
+        }}
+      />
+    </div>
+  );
+}
 
-export function PassField({ label, plays, show, focus, view, onView, league, leftOut, extent: wide, peak: high, state }: PassFieldProps) {
+export function PassField({ label, plays, show, focus, view, onView, league, leftOut, extent: wide, peak: high, state, mode, onMode }: PassFieldProps) {
   const extent = useMemo(() => wide ?? passExtent(plays.flatMap((p) => p.airYards ?? [])), [wide, plays]);
   const peak = useMemo(() => high ?? passPeak(plays), [high, plays]);
   const shown = useMemo(() => plays.filter((p) => (!show || show(p)) && (!focus || focus(p))), [plays, show, focus]);
-  const controls = onView && <ViewSwitch view={view} onView={onView} />;
+  const choseRef = useRef(false);
+  const controls = onView && <ViewSwitch view={view} onView={onView} choseRef={choseRef} />;
   if (view === "side") return <PassSideView label={label} plays={shown} controls={controls} extent={extent} peak={peak} league={league} leftOut={leftOut} state={state} />;
-  return <Field label={label} plays={plays} show={show} focus={focus} camera={view} controls={controls} extent={extent} league={league} leftOut={leftOut} state={state} />;
+  return <Field label={label} plays={plays} show={show} focus={focus} camera={view} controls={controls} extent={extent} league={league} leftOut={leftOut} state={state} mode={mode} onMode={onMode} />;
 }

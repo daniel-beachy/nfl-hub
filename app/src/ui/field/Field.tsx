@@ -4,7 +4,7 @@ import { Segmented } from "../primitives.tsx";
 import css from "./Field.module.css";
 import { drawField, type Hit } from "./draw.ts";
 import { broadcastPitch, heightFor, MAX_YAW, OVERHEAD, passExtent, rise, type Camera, type Extent } from "./geometry.ts";
-import { describePass, leftOutText, placed, RESULT_ORDER, zoneNumbers, type LeagueMode, type PlacedPlay } from "./model.ts";
+import { describePass, FEW, leftOutText, placed, RESULT_ORDER, zoneNumbers, type LeagueMode, type PlacedPlay } from "./model.ts";
 import { nearest, PlayTip, prepare, reachOf, ResultFilter, Stepper, useFieldColors, usePicker, usePlayState, useWidth, type PlayState } from "./parts.tsx";
 import { ZoneTable } from "./tables.tsx";
 
@@ -36,6 +36,9 @@ export interface FieldProps {
   extent?: Extent;
   /** The page's own choice of play and results, when something beside the field follows it. */
   state?: PlayState;
+  /** The league comparison, when the page keeps the choice; left out, the field keeps its own. */
+  mode?: LeagueMode;
+  onMode?: (m: LeagueMode) => void;
 }
 
 const LEAGUE_MODES = [{ value: "off", label: "Off" }, { value: "share", label: "How often" }, { value: "epa", label: "EPA each" }] as const;
@@ -45,14 +48,16 @@ const RISE_MS = 480;
 const playOf = (p: PlacedPlay) => p.play;
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Field({ label, plays, show, focus, camera, controls, league = null, leftOut, noun = "throw", extent, state }: FieldProps) {
+export function Field({ label, plays, show, focus, camera, controls, league = null, leftOut, noun = "throw", extent, state, mode: asked, onMode }: FieldProps) {
   const colors = useFieldColors();
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const width = useWidth(box);
   const own = usePlayState();
   const { hidden, toggle } = state ?? own;
-  const [mode, setMode] = useState<LeagueMode>("off");
+  const [ownMode, setOwnMode] = useState<LeagueMode>("off");
+  const mode = asked ?? ownMode;
+  const setMode = onMode ?? setOwnMode;
   const [turned, setTurned] = useState(false);
   // The camera straightens on its way up, so nothing is left to reset.
   if (turned && camera === "overhead") setTurned(false);
@@ -179,6 +184,14 @@ export function Field({ label, plays, show, focus, camera, controls, league = nu
         />
         <PlayTip text={text} at={tip} width={width} />
       </div>
+      {compare !== "off" && (
+        <p className={css.key}>
+          <span data-side="more">{compare === "share" ? `${noun === "throw" ? "Thrown" : "Targeted"} there more often than the league` : "Better than the league"}</span>
+          <span data-side="less">{compare === "share" ? "Less often" : "Worse"}</span>
+          {`Stronger color, bigger difference. In each zone the large number is ${compare === "share" ? "the share of these throws" : "the EPA each"}, the small one the league's.`.replace("throws", `${noun}s`)}
+          {compare === "epa" && ` “few” means fewer than ${FEW} ${noun}s, too few to compare.`}
+        </p>
+      )}
       <div className={css.controls}>
         <Stepper noun={noun} index={picker.index} count={steppable.length} onStep={picker.step} />
         {camera === "broadcast" && (

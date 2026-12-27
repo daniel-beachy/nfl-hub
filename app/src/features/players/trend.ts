@@ -36,5 +36,9 @@ export function usual(id: MetricId, season: MetricValues): number | null {
   return season.games ? v / season.games : null;
 }
 
+/** A week's number. In a game he played, a total he has no line for is none at all: he had 0 yards. A rate over nothing stays unknown. */
+export const weekValue = (id: MetricId, week: WeeklyLine | undefined): number | undefined =>
+  week === undefined ? undefined : (week.metrics[id] ?? (isTotal(id) && id !== "offenseSnaps" ? 0 : undefined));
+
 /** Digits for an average a game: "24.6 targets", though a week only has whole ones. */
 export const usualDigits = (id: MetricId) => Math.max(1, METRIC_BY_ID[id].decimals);

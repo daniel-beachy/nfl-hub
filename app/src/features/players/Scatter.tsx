@@ -113,6 +113,9 @@ function Chart({ table, group, plural, x, y, query }: { table: LeaderTable; grou
     return { sx, sy, at, names, lx, ly, ax, ay, boxX, boxY, tx: sx.ticks(small ? 4 : 8).filter(whole(x)), ty: sy.ticks(6).filter(whole(y)) };
   }, [width, small, w, h, radius, dots, average, x, y]);
 
+  // Two whole numbers put many men on one spot; the note says how many dots can't be seen.
+  const hiddenDots = dots.length - new Set(dots.map((d) => `${d.x}|${d.y}`)).size;
+
   const index = chosen === null ? -1 : dots.findIndex((d) => d.row.id === chosen);
   const active: Dot | null = dots[index] ?? null;
   const spot = drawn && active && drawn.at.find((p) => p.dot === active);
@@ -213,6 +216,7 @@ function Chart({ table, group, plural, x, y, query }: { table: LeaderTable; grou
       </div>
       <p className={shared.note}>
         A dot for each of {dots.length} qualified {plural}; names on those farthest from the average, as many as fit. The dashed lines are the averages of <Term title={METRIC_BY_ID[y].label} text={METRIC_BY_ID[y].description}>{METRIC_BY_ID[y].label}</Term> and <Term title={METRIC_BY_ID[x].label} text={METRIC_BY_ID[x].description}>{METRIC_BY_ID[x].label}</Term>.
+        {hiddenDots > 0 && ` ${hiddenDots} of them ${hiddenDots === 1 ? "lies" : "lie"} under another at the same two numbers: the arrows and the table reach everyone.`}
         {mine.length > 0 && ` A ring marks ${favoriteTeam}: ${mine.map((d) => d.row.name).join(", ")}.`}
         {without.length > 0 && ` Without one of the two numbers, and not shown: ${without.map((r) => r.name).join(", ")}.`}
       </p>

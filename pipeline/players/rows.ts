@@ -41,8 +41,15 @@ export const runGapIndex = (r: Row): number | null => {
  */
 export const receiverOf = (r: Row): string | null => str(r.receiver_player_id) ?? str(r.receiver_id);
 export const rusherOf = (r: Row): string | null => str(r.rusher_player_id) ?? str(r.rusher_id);
-/** Did the receiver himself score? After a lateral the touchdown is a teammate's. */
-export const receiverScored = (r: Row): boolean => flag(r.pass_touchdown) && (str(r.td_player_id) ?? receiverOf(r)) === receiverOf(r);
+/**
+ * Did the receiver himself score? After a lateral a teammate did, and `receiving_yards` holds
+ * only the receiver's own yards, short of the end zone. (`td_player_id` still names the
+ * receiver.) True of exactly the four such touchdowns among 5,763 from 2020 to 2026.
+ */
+export const receiverScored = (r: Row): boolean => {
+  const [own, toGo] = [num(r.receiving_yards), num(r.yardline_100)];
+  return flag(r.pass_touchdown) && (own === null || toGo === null || own >= toGo);
+};
 
 /** What one play counts as. */
 export function classifyPlay(r: Row): { dropback: boolean; attempt: boolean; target: boolean; run: boolean } | null {

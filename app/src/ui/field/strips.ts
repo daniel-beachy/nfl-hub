@@ -220,14 +220,19 @@ export function smallCells(s: PassStrip | RunStrip): [yard: number, count: numbe
       : [...list(cell[1], "touchdown"), ...yardEntries(cell[0]).map(([y, n]): [number, number, PassResult] => [y, n, y > 0 ? "complete" : "incomplete"])],
   );
 }
+/** Room under a row's line for the ticks of interceptions. */
+const UNDER = 2;
 /** The most plays at one yard in one row of a small strip. */
 export const smallPeak = (s: PassStrip | RunStrip, e: Extent) => peakOf(smallCells(s).map((row) => row.flatMap(([y, n]) => Array.from({ length: n }, () => y))), e);
 
-/** The same rows as bars: each play adds the same height at its yard, colored by result. */
+/**
+ * The same rows as bars: each play adds the same height at its yard. What stands out is told by
+ * place as well as color: a touchdown has a dot over the pile, an interception a tick under the line.
+ */
 export function drawSmall(g: CanvasRenderingContext2D, s: PassStrip | RunStrip, l: Layout, e: Extent, peak: number, c: FieldColors): void {
   ground(g, l, e, c, 0);
   const yard = l.width / (e.hi - e.lo);
-  const unit = (l.rowHeight - 2) / peak;
+  const unit = (l.rowHeight - UNDER - 2) / peak;
   smallCells(s).forEach((row, i) => {
     const base = (i + 1) * l.rowHeight;
     const pile = new Map<number, number>();
@@ -236,10 +241,21 @@ export function drawSmall(g: CanvasRenderingContext2D, s: PassStrip | RunStrip, 
       const from = pile.get(k) ?? 0;
       pile.set(k, from + n);
       g.fillStyle = c.result[result];
-      g.globalAlpha = result === "incomplete" ? 0.65 : 1;
-      g.fillRect(xAt(k, e, l.width) - yard * 0.4, base - (from + n) * unit, Math.max(1, yard * 0.8), Math.max(1, n * unit));
+      g.globalAlpha = result === "incomplete" ? 0.5 : 1;
+      g.fillRect(xAt(k, e, l.width) - yard * 0.4, base - UNDER - (from + n) * unit, Math.max(1, yard * 0.8), Math.max(1, n * unit));
     }
     g.globalAlpha = 1;
+    const dot = l.rowHeight > 12 ? 1.5 : 1.1;
+    for (const [y, , result] of row) {
+      const [k, x] = [held(y, e), xAt(held(y, e), e, l.width)];
+      g.fillStyle = c.result[result];
+      if (result === "interception") g.fillRect(x - Math.max(1.5, yard * 0.6), base - UNDER, Math.max(3, yard * 1.2), UNDER);
+      if (result === "touchdown") {
+        g.beginPath();
+        g.arc(x, Math.max(base - l.rowHeight + dot, base - UNDER - pile.get(k)! * unit - dot - 1), dot, 0, 7);
+        g.fill();
+      }
+    }
   });
 }
 

@@ -11,7 +11,7 @@ import { useDocumentTitle } from "../live/parts.tsx";
 import { Around } from "./Around.tsx";
 import { Figures } from "./Numbers.tsx";
 import { SeasonSelect, TypeSwitch } from "./parts.tsx";
-import { FieldCard } from "./PlayField.tsx";
+import { FieldCard, type Role } from "./PlayField.tsx";
 import { rangesText, TEAM_HEADLINE, weeksThrown, whoGetsTheBall, type BallRow } from "./team.ts";
 import css from "./Players.module.css";
 
@@ -38,7 +38,7 @@ export function TeamPage() {
   if (!id) {
     return (
       <>
-        <Around players={index?.state === "ok" ? index.data.players : index === null ? null : []} season={null} />
+        <Around index={index} season={null} />
         <PageHeader title="Players" />
         <Notice title="No such team">Choose one: {TEAMS.map((t, i) => <span key={t.id}>{i > 0 && ", "}<Link to={`/players/team/${t.id}`}>{t.name}</Link></span>)}.</Notice>
       </>
@@ -53,7 +53,7 @@ export function TeamPage() {
   const setSeason = (s: number) =>
     setParams((p) => {
       p.set("season", String(s));
-      forget(p, ["from", "to", "who"]);
+      forget(p, ["from", "to", "who", "as"]);
       return p;
     });
   const setType = (t: SeasonType) =>
@@ -65,13 +65,13 @@ export function TeamPage() {
     });
   const setTeam = (t: string) => {
     const p = new URLSearchParams(params);
-    forget(p, ["from", "to", "who"]);
+    forget(p, ["from", "to", "who", "as"]);
     void navigate(`/players/team/${t}?${p}`);
   };
-  const failed = [file, plays, season === null ? index : null].find((f) => f?.state === "error");
+  const failed = [file, season === null ? index : null].find((f) => f?.state === "error");
   return (
     <>
-      <Around players={index?.state === "ok" ? index.data.players : index === null ? null : []} season={season} />
+      <Around index={index} season={season} />
       <header className={css.header}>
         <div className={css.who}>
           <h1 className={css.teamName} style={{ "--swatch": colorOf(id) } as CSSProperties}>
@@ -96,10 +96,10 @@ export function TeamPage() {
       </header>
       {failed?.state === "error" ? (
         <Notice tone="bad" title="This team could not be loaded">{failed.message}</Notice>
-      ) : file?.state === "missing" || plays?.state === "missing" || index?.state === "missing" ? (
+      ) : file?.state === "missing" || (season === null && index?.state === "missing") ? (
         <Notice title={season === null ? "Nothing has been published yet" : `Nothing for ${season}`}>Choose another season.</Notice>
-      ) : team && part && plays?.state === "ok" ? (
-        <Season key={`${id}|${season}|${type}`} id={id} team={team} part={part} plays={plays.data} type={type} fellBack={type !== wanted} />
+      ) : team && part && plays ? (
+        <Season key={`${id}|${season}|${type}`} id={id} team={team} part={part} plays={plays.state === "ok" ? plays.data : null} type={type} fellBack={type !== wanted} />
       ) : (
         <div className={css.loading}>
           <Notice title="Loading…" />
@@ -109,36 +109,44 @@ export function TeamPage() {
   );
 }
 
-function Season({ id, team, part, plays, type, fellBack }: { id: TeamId; team: TeamSeason; part: TeamSeasonType; plays: PlaysFile; type: SeasonType; fellBack: boolean }) {
+const SHOWN: Record<Role, string> = { passer: "throws", receiver: "targets", runner: "runs" };
+
+function Season({ id, team, part, plays, type, fellBack }: { id: TeamId; team: TeamSeason; part: TeamSeasonType; plays: PlaysFile | null; type: SeasonType; fellBack: boolean }) {
   const [params, setParams] = useAddress();
   const field = useRef<HTMLDivElement>(null);
   const league = useData(`players/${team.season}/league.json`, leagueSchema);
-  const { receivers, runners } = useMemo(() => whoGetsTheBall(plays, part, type), [plays, part, type]);
-  const weeks = useMemo(() => weeksThrown(plays, type), [plays, type]);
+  const { receivers, runners } = useMemo(() => (plays ? whoGetsTheBall(plays, part, type) : { receivers: [], runners: [] }), [plays, part, type]);
+  const weeks = useMemo(() => (plays ? weeksThrown(plays, type) : new Map<string, number[]>()), [plays, type]);
   const passers = part.players.filter((p) => (p.metrics.dropbacks ?? 0) > 0).sort((a, b) => b.metrics.dropbacks! - a.metrics.dropbacks!);
-  const files = useMemo(() => [plays], [plays]);
+  const files = useMemo(() => (plays ? [plays] : []), [plays]);
   const players = useMemo(() => [{ id, name: getTeam(id).name }], [id]);
   const figures = TEAM_HEADLINE.flatMap((m) => (part.metrics[m] === undefined ? [] : [{ id: m, value: part.metrics[m], percentile: null }]));
   const who = params.get("who");
+  const as = params.get("as");
 
   /** Light up one man's plays on the field below, or everyone's again. */
-  const pick = (id: string, kind: "throws" | "runs") => {
-    const off = who === id && (params.get("plays") ?? "throws") === kind;
+  const picked = (id: string, role: Role) => who === id && (params.get("plays") ?? "throws") === (role === "runner" ? "runs" : "throws") && (as === null || as === role);
+  const pick = (id: string, role: Role) => {
+    const off = picked(id, role);
     setParams((p) => {
+      p.delete("as");
       if (off) p.delete("who");
-      else p.set("who", id);
-      if (kind === "throws") p.delete("plays");
-      else p.set("plays", kind);
+      else {
+        p.set("who", id);
+        if (role !== "runner") p.set("as", role);
+      }
+      if (role === "runner") p.set("plays", "runs");
+      else p.delete("plays");
       return p;
     }, { replace: true });
     if (!off) field.current?.scrollIntoView({ block: "start" });
   };
   const name = (p: { id: string; name: string }, linked = true) =>
     linked ? <Link to={`/players/${p.id}?season=${team.season}${type === "post" ? "&type=post" : ""}`}>{p.name}</Link> : p.name;
-  const show = (p: { id: string; name: string }, kind: "throws" | "runs") => {
-    const on = who === p.id && (params.get("plays") ?? "throws") === kind;
+  const show = (p: { id: string; name: string }, role: Role) => {
+    const on = picked(p.id, role);
     return (
-      <button type="button" className={css.show} aria-pressed={on} aria-label={`Show only ${p.name}'s ${kind === "runs" ? "runs" : "throws"} on the field`} onClick={() => pick(p.id, kind)}>
+      <button type="button" className={css.show} aria-pressed={on} aria-label={`Show only ${p.name}'s ${SHOWN[role]} on the field`} onClick={() => pick(p.id, role)}>
         {on ? "Shown" : "Show"}
       </button>
     );
@@ -169,20 +177,30 @@ function Season({ id, team, part, plays, type, fellBack }: { id: TeamId; team: T
                   {p.metrics.passTd ?? 0}-{p.metrics.interceptions ?? 0}
                 </td>
                 <td>{metric(p.metrics, "epaPerDropback")}</td>
-                <td>{weeks.has(p.id) && show(p, "throws")}</td>
+                <td>{weeks.has(p.id) && show(p, "passer")}</td>
               </tr>
             ))}
           </Table>
         </Card>
-        <Ball title="Runners" noun="Runs" rate="Success" rows={runners} yards={(r) => formatMetric("yardsPerCarry", r.yards / r.plays)} yardsHead="Yards each" name={name} show={(r) => show(r, "runs")} />
-        <Ball title="Receivers" noun="Targets" rate="Caught" rows={receivers} yards={(r) => formatMetric("recYards", r.yards)} yardsHead="Yards" name={name} show={(r) => show(r, "throws")} />
+        {plays && (
+          <>
+            <Ball title="Runners" noun="Runs" rate="Success" rows={runners} yards={(r) => formatMetric("yardsPerCarry", r.yards / r.plays)} yardsHead="Yards each" name={name} show={(r) => show(r, "runner")} />
+            <Ball title="Receivers" noun="Targets" rate="Caught" rows={receivers} yards={(r) => formatMetric("recYards", r.yards)} yardsHead="Yards" name={name} show={(r) => show(r, "receiver")} />
+          </>
+        )}
       </div>
-      <p className={css.note}>
-        Shares are of all the team's targets or called runs {type === "reg" ? "that season" : "in those playoffs"}, so each list adds up to 100%. The target share on a player's own page counts only the games he played. Runs leave out scrambles and kneel-downs, and targets leave out throws to nobody. To see one man's plays alone, choose him under Player.
-      </p>
-      <div ref={field} className={css.anchor}>
-        <FieldCard files={files} players={players} note={`${team.season} ${type === "reg" ? "regular season" : "playoffs"}`} type={type} kinds={["throws", "runs"]} league={league?.state === "ok" ? league.data[type] : null} team />
-      </div>
+      {plays ? (
+        <>
+          <p className={css.note}>
+            Shares are of all the team's targets or called runs {type === "reg" ? "that season" : "in those playoffs"}, so each list adds up to 100%. The target share on a player's own page counts only the games he played. Runs leave out scrambles and kneel-downs, and targets leave out throws to nobody. To see one man's plays alone, choose him under Player.
+          </p>
+          <div ref={field} className={css.anchor}>
+            <FieldCard files={files} players={players} note={`${team.season} ${type === "reg" ? "regular season" : "playoffs"}`} type={type} kinds={["throws", "runs"]} league={league?.state === "ok" ? league.data[type] : null} team />
+          </div>
+        </>
+      ) : (
+        <Notice tone="bad" title="The play list could not be loaded">So there are no runners, receivers or field here. The numbers above are not affected.</Notice>
+      )}
     </div>
   );
 }

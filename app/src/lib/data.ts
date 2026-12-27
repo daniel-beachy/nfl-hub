@@ -17,6 +17,7 @@ export async function loadData<T>(path: string, schema: z.ZodType<T>): Promise<L
   } catch (err) {
     // fetch() throws a TypeError ("Failed to fetch", "Load failed") when nothing answers.
     if (err instanceof TypeError) return { state: "error", message: "No answer from the site. Check your connection, then reload the page." };
+    if (err instanceof SyntaxError) return { state: "error", message: "The file came through damaged. Reload the page to try again." };
     return { state: "error", message: err instanceof Error ? err.message : String(err) };
   }
 }
