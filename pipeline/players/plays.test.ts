@@ -73,6 +73,14 @@ describe("play lists", () => {
     expect(qb.throws!.plays.some((p) => p[9] === 20)).toBe(true);
     expect(file(WR).targets!.plays.map((p) => p[9])).toEqual([8, 8, 0, 12, 8]);
   });
+  it("takes the receiver from the league's id, and a touchdown after a lateral only for the passer (QA-M3-1, QA-M3-2)", () => {
+    const o = build({ pbp: [play({ receiver_id: RB }), play({ pass_touchdown: 1, td_player_id: TACKLE })] });
+    const of = (id: string) => o.players.find((p) => p.id === id)!;
+    expect(of(RB).targets).toBeUndefined();
+    expect(of(WR).targets!.plays.map((p) => p[8])).toEqual([1, 1]);
+    expect(of(QB).throws!.plays.map((p) => p[8])).toEqual([1, 2]);
+    expect(o.strips.reg.receiving[WR]!.cells[0]).toEqual([[], [5, 2], [], []]);
+  });
   it("lists a scramble as the quarterback's run, marked, and designed runs with their gap", () => {
     expect(qb.runs!.plays.map((t) => runPlay(qb, t))).toMatchObject([{ yards: 12, scramble: true, gap: "rightEnd", runner: { id: QB } }]);
     const rb = file(RB);
