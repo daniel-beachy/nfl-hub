@@ -15,6 +15,8 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-27 10:19 UTC | lock | P6
 2026-12-27 10:25 UTC | done | P6 | Team page at #/players/team/{id}, linked both ways with the player pages: quarterbacks with the weeks each threw, runners and receivers side by side, shares, and the team's field with one man picked out. A8: LA, KC and IND (three quarterbacks in 2025) match the team files man by man and shares add up to 100% (e2e/players-team.spec.ts); also looked at CIN, CLE and JAX. Looked at 1440, 1024, 375 and 360 px across dark and light. #/players itself is still a placeholder (P7). Not tried on a real phone or in Safari. Subagents: none
 2026-12-27 11:06 UTC | lock | P7
+2026-12-27 11:18 UTC | done | P7 | Leaders table at #/players: position tabs, sets of columns, any column sorts, Qualified or All, a strip in each qualified row, all in the address. A4 and A7 (table part): every column of every set sorts both ways with the numbers of leaders.json at all four positions, averages worked out again (e2e/players-leaders.spec.ts); every season and playoff table since 2020 opened with the right number of rows. Averages in leaders.json are rounded like the metric, so the page works them out itself. On a phone size slowed four times the qualified receivers scroll at about 55 frames a second, all 241 with 29 columns at about 40. Looked at 1440, 1024, 375 and 360 px across dark and light. Not tried on a real phone or in Safari. Subagents: none
+2026-12-27 11:18 UTC | lock | P8
 
 ## For the owner
 
@@ -25,3 +27,5 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 - 2026-12-27, P5: "Compare with" offers quarterbacks only for a quarterback, and running backs, receivers and tight ends for each other, always in the same season. A comparison lists only numbers both players have. To allow any pair, change `comparable` in `app/src/features/players/search.ts`.
 - 2026-12-27, P6: target and run shares on a team's page are of the whole season, so they add up to 100%. The share on a player's own page counts only the games he played, so the two differ, and the page says so. To use the player's own figure there too, read `targetShare` and `carryShare` in `app/src/features/players/team.ts`.
 - 2026-12-27, P6: on a phone the tables have no "Show" button, for lack of room; the "Player" list above the field does the same.
+- 2026-12-27, P7: each position opens sorted by the first number its players' pages lead with (EPA per dropback, rushing yards, receiving yards). To change that, reorder `HEADLINE` in `app/src/features/players/headline.ts`.
+- 2026-12-27, P7: the drawings are only there for qualified players, because `strips.json` holds no others. The players short of the bar are marked "few plays".
