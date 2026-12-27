@@ -11,6 +11,7 @@ import { Notice, PageHeader, Segmented } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
 import { useDocumentTitle } from "../live/parts.tsx";
 import { averageOf, barText, formatAverage, ranked, readChoice, SET_LABELS, setsOf, sortBy, type Choice, type ColumnSet, type Ranked } from "./leaders.ts";
+import { Scatter } from "./Scatter.tsx";
 import { SeasonSelect, TypeSwitch } from "./parts.tsx";
 import shared from "./Players.module.css";
 import css from "./Leaders.module.css";
@@ -85,11 +86,11 @@ function Leaders({ data, table, type, strips }: { data: PlayerLeaders; table: Le
       return p;
     }, { replace });
   const top = () => box.current?.scrollTo({ top: 0 });
-  // A sort belongs to its position and columns.
+  // A sort belongs to its position and columns, and axes to their position.
   const setGroup = (g: PositionGroup) => {
     change((p) => {
       p.set("pos", g);
-      for (const k of ["sort", "dir", "cols"]) p.delete(k);
+      for (const k of ["sort", "dir", "cols", "x", "y"]) p.delete(k);
     }, false);
     box.current?.scrollTo({ top: 0, left: 0 });
   };
@@ -106,56 +107,71 @@ function Leaders({ data, table, type, strips }: { data: PlayerLeaders; table: Le
     top();
   };
   const counted = METRIC_BY_ID[QUALIFY[group].metric].label.toLowerCase();
+  const bar = barText(table, group, type, counted, QUALIFY[group].full);
+  const soFar = type === "reg" && table.qualifyScale < 1 ? `Through week ${table.throughWeek}.` : "";
+  const query = `?season=${data.season}${type === "post" ? "&type=post" : ""}`;
+  const plot = params.get("show") === "plot";
   const metric = METRIC_BY_ID[sort];
   return (
     <>
       <div className={css.controls}>
         <Segmented label="Position" options={POSITION_GROUPS.map((g) => ({ value: g, label: g }))} value={group} onChange={setGroup} />
-        <Segmented label="Who is listed" options={[{ value: "bar", label: "Qualified" }, { value: "all", label: "All" }]} value={everyone ? "all" : "bar"} onChange={(v) => change((p) => (v === "all" ? p.set("who", "all") : p.delete("who")))} />
-        <label className={shared.pick}>
-          <span>Columns</span>
-          <select value={choice.set} onChange={(e) => setColumns(e.target.value as ColumnSet)}>
-            {setsOf(group, table.rows).map((s) => (
-              <option key={s} value={s}>
-                {SET_LABELS[s]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Segmented label="How they are shown" options={[{ value: "table", label: "Table" }, { value: "plot", label: "Plot" }]} value={plot ? "plot" : "table"} onChange={(v) => change((p) => (v === "plot" ? p.set("show", "plot") : p.delete("show")), false)} />
+        {!plot && (
+          <Segmented label="Who is listed" options={[{ value: "bar", label: "Qualified" }, { value: "all", label: "All" }]} value={everyone ? "all" : "bar"} onChange={(v) => change((p) => (v === "all" ? p.set("who", "all") : p.delete("who")))} />
+        )}
+        {!plot && (
+          <label className={`${shared.pick} ${css.columns}`}>
+            <span>Columns</span>
+            <select value={choice.set} onChange={(e) => setColumns(e.target.value as ColumnSet)}>
+              {setsOf(group, table.rows).map((s) => (
+                <option key={s} value={s}>
+                  {SET_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
-      <p className={css.sorted} role="status">
-        <b>
-          {rows.length} {everyone ? "" : "qualified "}
-          {PLURAL[group]}, by {metric.label.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase())}
-          {metric.higherIsBetter === null ? (choice.dir === "desc" ? ", highest first" : ", lowest first") : choice.dir === (metric.higherIsBetter ? "desc" : "asc") ? ", best first" : ", worst first"}.
-        </b>{" "}
-        {metric.description}
-      </p>
-      {rows.length ? (
-        <Table box={box} rows={rows} choice={choice} table={table} strips={byId} peak={peak} season={data.season} type={type} onSort={onSort} />
+      {plot ? (
+        <Scatter table={table} group={group} plural={PLURAL[group]} query={query} note={<p>Qualified means {bar}. {soFar}</p>} />
       ) : (
-        <Notice title={`No ${PLURAL[group]} have played enough yet`}>Choose All to see everyone who has played.</Notice>
+        <>
+          <p className={css.sorted} role="status">
+            <b>
+              {rows.length} {everyone ? "" : "qualified "}
+              {PLURAL[group]}, by {metric.label.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase())}
+              {metric.higherIsBetter === null ? (choice.dir === "desc" ? ", highest first" : ", lowest first") : choice.dir === (metric.higherIsBetter ? "desc" : "asc") ? ", best first" : ", worst first"}.
+            </b>{" "}
+            {metric.description}
+          </p>
+          {rows.length ? (
+            <Table box={box} rows={rows} choice={choice} table={table} strips={byId} peak={peak} query={query} onSort={onSort} />
+          ) : (
+            <Notice title={`No ${PLURAL[group]} have played enough yet`}>Choose All to see everyone who has played.</Notice>
+          )}
+          <div className={shared.note}>
+            <p>
+              Qualified means {bar}.
+              {everyone && " Players short of that are marked, and have no drawing: a few plays can put anyone on top."}{" "}
+              {soFar}
+            </p>
+            <p className={css.legend}>
+              <span>
+                {runs
+                  ? `Beside each name are his called runs by yards gained, one row a gap, from left end at the top to right end. Runs of more than ${RUN_EXTENT.hi} yards stand at the edge.`
+                  : `Beside each name are ${group === "QB" ? "his throws" : "the throws to him"} by depth, in three rows: left at the top, middle, right.`}{" "}
+                Taller means more plays, on one scale for the whole table.
+              </span>
+              {([["complete", runs ? "Gain" : "Caught"], ["incomplete", runs ? "No gain" : "Not caught"], ["touchdown", "Touchdown"], ...(runs ? [] : [["interception", "Intercepted"] as const])] as const).map(([r, label]) => (
+                <span key={r} className={css.swatch} data-result={r}>
+                  {label}
+                </span>
+              ))}
+            </p>
+          </div>
+        </>
       )}
-      <div className={shared.note}>
-        <p>
-          Qualified means {barText(table, group, type, counted, QUALIFY[group].full)}.
-          {everyone && " Players short of that are marked, and have no drawing: a few plays can put anyone on top."}{" "}
-          {type === "reg" && table.qualifyScale < 1 && `Through week ${table.throughWeek}.`}
-        </p>
-        <p className={css.legend}>
-          <span>
-            {runs
-              ? `Beside each name are his called runs by yards gained, one row a gap, from left end at the top to right end. Runs of more than ${RUN_EXTENT.hi} yards stand at the edge.`
-              : `Beside each name are ${group === "QB" ? "his throws" : "the throws to him"} by depth, in three rows: left at the top, middle, right.`}{" "}
-            Taller means more plays, on one scale for the whole table.
-          </span>
-          {([["complete", runs ? "Gain" : "Caught"], ["incomplete", runs ? "No gain" : "Not caught"], ["touchdown", "Touchdown"], ...(runs ? [] : [["interception", "Intercepted"] as const])] as const).map(([r, label]) => (
-            <span key={r} className={css.swatch} data-result={r}>
-              {label}
-            </span>
-          ))}
-        </p>
-      </div>
     </>
   );
 }
@@ -174,8 +190,8 @@ function Scale({ runs }: { runs: boolean }) {
   );
 }
 
-function Table({ box, rows, choice, table, strips, peak, season, type, onSort }: {
-  box: RefObject<HTMLDivElement | null>; rows: readonly Ranked[]; choice: Choice; table: LeaderTable; strips: Record<string, PassStrip | RunStrip>; peak: number; season: number; type: SeasonType; onSort: (id: MetricId) => void;
+function Table({ box, rows, choice, table, strips, peak, query, onSort }: {
+  box: RefObject<HTMLDivElement | null>; rows: readonly Ranked[]; choice: Choice; table: LeaderTable; strips: Record<string, PassStrip | RunStrip>; peak: number; query: string; onSort: (id: MetricId) => void;
 }) {
   const { group, columns, sort, dir } = choice;
   const { colorOf } = useTeamColors();
@@ -188,7 +204,6 @@ function Table({ box, rows, choice, table, strips, peak, season, type, onSort }:
     const [b, n, c] = [el, name, on].map((x) => x.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
     if (c.right > b.right) el.scrollBy({ left: c.left - n.right });
   }, [box]);
-  const query = `?season=${season}${type === "post" ? "&type=post" : ""}`;
   return (
     // Its own scrolling box, so the names stay at the side and the heads on top.
     <div ref={box} className={css.box} role="region" aria-label={`Leaders, ${PLURAL[group]}, ${SET_LABELS[choice.set].toLowerCase()}`} tabIndex={0}>
