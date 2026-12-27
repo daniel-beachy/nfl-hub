@@ -21,6 +21,8 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-27 11:26 UTC | lock | P9
 2026-12-27 11:40 UTC | done | P9 | Getting around: a row on every Players page to find a player, go to a team or go back to the leaders; Season's stat leaders, offensive award candidates and a game's box score link to players, and names without a page stay plain. A new page starts at its top and going back lands where it was left. X1 to X4 for Players and those links (e2e/players-around.spec.ts): six links open the same view again after a reload, back and forward, nothing in the console, no sideways scroll from 320 to 1920 px. Also fixed: two quick filter changes could undo each other, the weekly chart kept the page too wide after narrowing the window, and Skip to content left the page. Looked at 1440, 1024, 375 and 360 px across dark and light. Not checked: iPad emulation, a real phone, Safari. P10 needs a run that built none of it. Subagents: none
 2026-12-27 12:06 UTC | lock | P10
+2026-12-27 12:25 UTC | done | P10 | Report only: docs/qa/2026-12-27-M3.md, 22 findings: 2 blockers (2020 targets of David Johnson shown as Duke Johnson's; touchdowns after a lateral shown as the first receiver's), 5 majors, 14 minor, 1 polish. Box scores, EPA, shares, percentiles and left/right agree with ESPN or a second calculation. Not checked: CPOE against an outside source, Safari, Firefox, real phones. Subagents: 2 Opus
+2026-12-27 12:25 UTC | lock | P11
 
 ## For the owner
 
