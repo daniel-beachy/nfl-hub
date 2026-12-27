@@ -17,6 +17,8 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-27 11:06 UTC | lock | P7
 2026-12-27 11:18 UTC | done | P7 | Leaders table at #/players: position tabs, sets of columns, any column sorts, Qualified or All, a strip in each qualified row, all in the address. A4 and A7 (table part): every column of every set sorts both ways with the numbers of leaders.json at all four positions, averages worked out again (e2e/players-leaders.spec.ts); every season and playoff table since 2020 opened with the right number of rows. Averages in leaders.json are rounded like the metric, so the page works them out itself. On a phone size slowed four times the qualified receivers scroll at about 55 frames a second, all 241 with 29 columns at about 40. Looked at 1440, 1024, 375 and 360 px across dark and light. Not tried on a real phone or in Safari. Subagents: none
 2026-12-27 11:18 UTC | lock | P8
+2026-12-27 11:26 UTC | done | P8 | Leaders plot at #/players?show=plot: any two of the position's numbers, averages as dashed lines, names on the outliers, tap or step to a player and open him, a table of the same numbers. All four positions, regular season and playoffs: every dot and line where a straight scale puts it, no name over another or over a dot (e2e/players-scatter.spec.ts); 104 plots from 2020 to 2026 at 320 and 1440 px had every qualified player. Looked at 1440, 1024, 375 and 360 px across dark and light. Not tried on a real phone or in Safari. Subagents: none
+2026-12-27 11:26 UTC | lock | P9
 
 ## For the owner
 
@@ -29,3 +31,4 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 - 2026-12-27, P6: on a phone the tables have no "Show" button, for lack of room; the "Player" list above the field does the same.
 - 2026-12-27, P7: each position opens sorted by the first number its players' pages lead with (EPA per dropback, rushing yards, receiving yards). To change that, reorder `HEADLINE` in `app/src/features/players/headline.ts`.
 - 2026-12-27, P7: the drawings are only there for qualified players, because `strips.json` holds no others. The players short of the bar are marked "few plays".
+- 2026-12-27, P8: the plot shows qualified players only; with everyone in it, men with one play would squeeze all the others into a corner. Every dot has one color, with a ring for the favorite team, because 32 team colors can't be told apart. The usual pair of numbers for each position is `DEFAULT_AXES` in `app/src/features/players/scatter.ts`.
