@@ -7,7 +7,7 @@ import {
 import { isTeamId, type TeamId } from "../../shared/teams.ts";
 import type { Row } from "../nflverse/read.ts";
 import { buildPlays, type PlaysOutput } from "./plays.ts";
-import { classifyPlay, flag, get, n0, num, roundTo, runGapIndex, sideOf, st, str } from "./rows.ts";
+import { classifyPlay, flag, get, n0, num, receiverOf, receiverScored, roundTo, runGapIndex, rusherOf, sideOf, st, str } from "./rows.ts";
 
 // Player analytics for one season (plan 10.1, M3-1): nflverse rows in, the season's files
 // out (shared/players.ts, docs/DATA-CONTRACT.md 10). Pure: no I/O, every file validated
@@ -94,7 +94,7 @@ const newPass = (): PassAcc => ({ att: 0, comp: 0, yards: 0, td: 0, int: 0, epa:
 const newRun = (): RunAcc => ({ carries: 0, yards: 0, td: 0, epa: 0, success: 0 });
 const newZones = (): ZoneAcc => ({ pass: Array.from({ length: 12 }, newPass), passUnknown: 0, run: Array.from({ length: 7 }, newRun), runUnknown: 0 });
 
-function addPass(z: ZoneAcc, r: Row): void {
+function addPass(z: ZoneAcc, r: Row, role: "passer" | "receiver" = "passer"): void {
   const i = passCellIndex(r);
   if (i === null) {
     z.passUnknown++;
@@ -104,7 +104,7 @@ function addPass(z: ZoneAcc, r: Row): void {
   c.att++;
   c.comp += flag(r.complete_pass) ? 1 : 0;
   c.yards += n0(r.yards_gained);
-  c.td += flag(r.pass_touchdown) ? 1 : 0;
+  c.td += (role === "passer" ? flag(r.pass_touchdown) : receiverScored(r)) ? 1 : 0;
   c.int += flag(r.interception) ? 1 : 0;
   c.epa += n0(r.epa);
 }
@@ -158,7 +158,7 @@ function runZones(cells: RunAcc[], unknown: number, league: RunAcc[]): RunZones 
 
 interface PbpAcc {
   db: number; dbEpa: number; dbSucc: number;
-  cpoeSum: number; cpoeN: number; airSum: number; airN: number; deep: number; scr: number; scrYds: number;
+  cpoeSum: number; cpoeN: number; aimedSum: number; aimedN: number; airN: number; deep: number; scr: number; scrYds: number;
   runs: number; runEpa: number; runSucc: number; runExpl: number; runStuff: number;
   tgt: number; tgtEpa: number; tgtSucc: number; tgtAirSum: number; tgtAirN: number;
   // FTN-charted subsets (denominators count only plays FTN charted)
@@ -168,7 +168,7 @@ interface PbpAcc {
   zone: ZoneAcc; recZ: ZoneAcc;
 }
 const newPbp = (): PbpAcc => ({
-  db: 0, dbEpa: 0, dbSucc: 0, cpoeSum: 0, cpoeN: 0, airSum: 0, airN: 0, deep: 0, scr: 0, scrYds: 0,
+  db: 0, dbEpa: 0, dbSucc: 0, cpoeSum: 0, cpoeN: 0, aimedSum: 0, aimedN: 0, airN: 0, deep: 0, scr: 0, scrYds: 0,
   runs: 0, runEpa: 0, runSucc: 0, runExpl: 0, runStuff: 0, tgt: 0, tgtEpa: 0, tgtSucc: 0, tgtAirSum: 0, tgtAirN: 0,
   fDb: 0, pa: 0, paEpa: 0, noPa: 0, noPaEpa: 0, screen: 0, oop: 0, blitzed: 0, fAtt: 0, intWorthy: 0, fTgt: 0, catchable: 0, contested: 0, created: 0,
   zone: newZones(), recZ: newZones(),
@@ -209,9 +209,13 @@ function addPlay(a: PbpAcc, r: Row, role: "passer" | "receiver" | "rusher", ftn:
       }
       const air = num(r.air_yards);
       if (air !== null) {
-        a.airSum += air;
         a.airN++;
         if (air >= 20) a.deep++;
+        // A throwaway has air yards but no target, so it has no place in the average depth of target.
+        if (receiverOf(r) !== null) {
+          a.aimedSum += air;
+          a.aimedN++;
+        }
       }
       if (ftn) {
         a.fAtt++;
@@ -234,7 +238,7 @@ function addPlay(a: PbpAcc, r: Row, role: "passer" | "receiver" | "rusher", ftn:
       if (ftn.contested) a.contested++;
       if (ftn.created) a.created++;
     }
-    if (zones) addPass(a.recZ, r);
+    if (zones) addPass(a.recZ, r, "receiver");
   } else {
     a.runs++;
     a.runEpa += epa;
@@ -288,8 +292,9 @@ export function computeMetrics(i: MetricInputs): MetricValues {
   const b = i.box;
   const p = i.pbp;
   const passing = (b && (b.attempts > 0 || b.sacks_suffered > 0)) || (p && p.db > 0);
-  const rushing = (b && b.carries > 0) || (p && p.runs > 0);
-  const receiving = !i.team && ((b && b.targets > 0) || (p && p.tgt > 0));
+  // Yards without a carry or a target are a teammate's play, handed on with a lateral.
+  const rushing = (b && (b.carries > 0 || b.rushing_yards !== 0)) || (p && p.runs > 0);
+  const receiving = !i.team && ((b && (b.targets > 0 || b.receiving_yards !== 0)) || (p && p.tgt > 0));
 
   if (b) {
     m.games = Math.max(b.games, i.gamesPlayed ?? 0);
@@ -321,7 +326,7 @@ export function computeMetrics(i: MetricInputs): MetricValues {
     if (p.db > 0) {
       Object.assign(m, {
         dropbacks: p.db, passEpa: p.dbEpa, epaPerDropback: p.dbEpa / p.db, dropbackSuccess: p.dbSucc / p.db,
-        cpoe: div(p.cpoeSum, p.cpoeN), adot: div(p.airSum, p.airN), deepRate: div(p.deep, p.airN), scrambles: p.scr, scrambleYards: p.scrYds,
+        cpoe: div(p.cpoeSum, p.cpoeN), adot: div(p.aimedSum, p.aimedN), deepRate: div(p.deep, p.airN), scrambles: p.scr, scrambleYards: p.scrYds,
       });
       if (i.ftn) {
         Object.assign(m, {
@@ -583,7 +588,14 @@ export function buildSeason(inp: SeasonInputs): SeasonOutput {
   const gameTeam = new Map<string, ShareAcc>(); // game|team
   const leagueZ = new Map<SeasonType, ZoneAcc>();
   const weeksByType = new Map<SeasonType, Set<number>>();
+  const sides = new Map<string, { week: number; type: SeasonType; opponent: TeamId }>(); // game|team
   for (const r of inp.pbp) {
+    const [offense, defense] = [str(r.posteam), str(r.defteam)];
+    if (offense && defense && isTeamId(offense) && isTeamId(defense)) {
+      const at = { week: n0(r.week), type: st(r.season_type) };
+      get(sides, `${String(r.game_id)}|${offense}`, () => ({ ...at, opponent: defense }));
+      get(sides, `${String(r.game_id)}|${defense}`, () => ({ ...at, opponent: offense }));
+    }
     const c = classifyPlay(r);
     if (!c) continue;
     const team = str(r.posteam);
@@ -609,13 +621,13 @@ export function buildSeason(inp: SeasonInputs): SeasonOutput {
     if (c.target) {
       g.teamTgt++;
       g.teamAir += num(r.air_yards) ?? 0;
-      credit(r.receiver_id as string, "receiver");
+      credit(receiverOf(r)!, "receiver");
     }
     if (c.run) {
       addPlay(t, r, "rusher", ftn, true);
       g.teamRuns++;
       addRun(lz, r);
-      credit(r.rusher_id as string, "rusher");
+      credit(rusherOf(r)!, "rusher");
     }
   }
   const throughWeek = (type: SeasonType) => Math.max(0, ...(weeksByType.get(type) ?? []));
@@ -780,6 +792,16 @@ export function buildSeason(inp: SeasonInputs): SeasonOutput {
       const metrics: MetricValues = {};
       for (const k of WEEKLY_METRIC_IDS) if (all[k] !== undefined) metrics[k] = all[k];
       weeks.push({ week: n0(r.week), seasonType: st(r.season_type), gameId: game, team, opponent: opp, metrics });
+    }
+    // A game with offensive snaps and no statistic is a game he played, so it has a line too.
+    for (const type of types) {
+      for (const [team, games] of snapGamesOf.get(`${id}|${type}`) ?? []) {
+        for (const game of games) {
+          const at = sides.get(`${game}|${team}`);
+          if (!at || !isTeamId(team) || !records.has(`${id}|${type}`) || weeks.some((w) => w.gameId === game)) continue;
+          weeks.push({ week: at.week, seasonType: type, gameId: game, team, opponent: at.opponent, metrics: computeMetrics({ snaps: snapsFor(id, [game]), ftn: false }) });
+        }
+      }
     }
     weeks.sort((a, b) => (a.seasonType === b.seasonType ? a.week - b.week : a.seasonType === "reg" ? -1 : 1));
     playerFiles.push(playerSeasonSchema.parse({

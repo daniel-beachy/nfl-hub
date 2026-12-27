@@ -33,6 +33,17 @@ export const runGapIndex = (r: Row): number | null => {
   return loc === "left" ? k : 6 - k;
 };
 
+/**
+ * Who a play belongs to. nflverse works `receiver_id` and `rusher_id` out from the name in the
+ * play's text, so two men of one team with the same short name become one ("D.Johnson",
+ * Houston 2020), and a review that changed the receiver keeps the first one. The `_player_id`
+ * columns are the league's own, the ones the box score adds up, so they come first.
+ */
+export const receiverOf = (r: Row): string | null => str(r.receiver_player_id) ?? str(r.receiver_id);
+export const rusherOf = (r: Row): string | null => str(r.rusher_player_id) ?? str(r.rusher_id);
+/** Did the receiver himself score? After a lateral the touchdown is a teammate's. */
+export const receiverScored = (r: Row): boolean => flag(r.pass_touchdown) && (str(r.td_player_id) ?? receiverOf(r)) === receiverOf(r);
+
 /** What one play counts as. */
 export function classifyPlay(r: Row): { dropback: boolean; attempt: boolean; target: boolean; run: boolean } | null {
   if (flag(r.two_point_attempt)) return null;

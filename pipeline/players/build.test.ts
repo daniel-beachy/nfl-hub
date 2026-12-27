@@ -153,6 +153,47 @@ describe("buildSeason", () => {
     expect(wr.reg!.metrics.snapShare).toBeCloseTo(32 / 62, 3);
     expect(withAll.players.find((p) => p.id === QB)!.reg!.metrics).toMatchObject({ playActionRate: 1, epaPerPlayAction: 0.5 }); // rates count only the plays FTN charted (one here)
   });
+  it("credits a target to the league's id, not to the one worked out from a shared short name (QA-M3-1)", () => {
+    // Two D.Johnsons on one team: receiver_id says TRADED for both men's targets.
+    const fixed = buildSeason(base({ pbp: [...pbp, play({ play_id: 11, receiver_id: TRADED, receiver_player_id: RB }), run({ play_id: 12, rusher_id: TRADED, rusher_player_id: RB })] }));
+    const m = (id: string) => fixed.players.find((p) => p.id === id)!.reg!;
+    expect(m(RB).metrics).toMatchObject({ epaPerTarget: 0.5, designedRuns: 3 });
+    expect(m(RB).zones.receiving!.cells.reduce((t, c) => t + c.att, 0)).toBe(1);
+    expect(m(TRADED).metrics.epaPerTarget).toBeUndefined();
+    expect(m(TRADED).metrics.designedRuns).toBe(2);
+  });
+  it("gives a touchdown after a lateral to nobody's target, but keeps it for the passer (QA-M3-2)", () => {
+    const scored = (td: string) => {
+      const o = buildSeason(base({ pbp: [...pbp, play({ play_id: 11, pass_touchdown: 1, td_player_id: td })] }));
+      const td2 = (id: string, k: "passing" | "receiving") => o.players.find((p) => p.id === id)!.reg!.zones[k]!.cells.reduce((t, c) => t + c.td, 0);
+      return [td2(QB, "passing"), td2(WR, "receiving")];
+    };
+    expect(scored(WR)).toEqual([1, 1]);
+    expect(scored(RB)).toEqual([1, 0]);
+  });
+  it("has a weekly line for a game with snaps and no statistic (QA-M3-6)", () => {
+    const withSnaps = buildSeason(base({
+      pbp: pbp.map((r) => ({ ...r, qtr: 1, down: 1, ydstogo: 10, yardline_100: 50, defteam: r.game_id === "2025_01_BUF_KC" ? "BUF" : "KC" }) as Row),
+      snaps: [
+        { game_id: "2025_01_BUF_KC", game_type: "REG", gsis_id: WR, team: "KC", offense_snaps: 30 },
+        { game_id: "2025_02_KC_DEN", game_type: "REG", gsis_id: WR, team: "KC", offense_snaps: 2 },
+      ],
+    }));
+    const wr = withSnaps.players.find((p) => p.id === WR)!;
+    expect(wr.reg!.metrics.games).toBe(2);
+    expect(wr.weeks.map((w) => [w.week, w.team, w.opponent])).toEqual([[1, "KC", "BUF"], [2, "KC", "DEN"]]);
+    expect(wr.weeks[1]!.metrics).toEqual({ offenseSnaps: 2, snapShare: 1 });
+  });
+  it("keeps yards from a lateral in a week with no target (QA-M3-8)", () => {
+    const lateral = buildSeason(base({ stats: [...stats, stat(WR, 2, { receiving_yards: 80, receiving_tds: 1 })] }));
+    const wr = lateral.players.find((p) => p.id === WR)!;
+    expect(wr.reg!.metrics).toMatchObject({ targets: 1, recYards: 88, recTd: 1 });
+    expect(wr.weeks[1]!.metrics).toMatchObject({ targets: 0, recYards: 80, recTd: 1 });
+  });
+  it("leaves throwaways out of the average depth of target (QA-M3-13)", () => {
+    const away = buildSeason(base({ pbp: [...pbp, play({ play_id: 11, receiver_id: null, air_yards: -10, complete_pass: 0 })] }));
+    expect(away.players.find((p) => p.id === QB)!.reg!.metrics.adot).toBe(15);
+  });
   it("refuses a season before 2020 and a season with no regular-season rows", () => {
     expect(() => buildSeason(base({ season: 2019 }))).toThrow(/2020/);
     expect(() => buildSeason(base({ stats: [] }))).toThrow(/no regular-season/);
