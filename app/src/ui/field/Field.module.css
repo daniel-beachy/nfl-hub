@@ -76,7 +76,7 @@
   color: var(--text-muted);
 }
 .stepper span {
-  min-width: 4.5rem;
+  min-width: 4rem;
   text-align: center;
 }
 .stepper button {

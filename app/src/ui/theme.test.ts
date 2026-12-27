@@ -11,6 +11,15 @@ describe("theme", () => {
     const surfaces = [...tokens.matchAll(/--surface:\s*#([0-9a-f]{6})/g)].map((m) => m[1]);
     expect(surfaces).toEqual([SURFACE.dark, SURFACE.light]);
   });
+  it("every mark on the field stands out from both turf stripes, in both themes", () => {
+    const values = (name: string) => [...tokens.matchAll(new RegExp(`--${name}:\\s*#([0-9a-f]{6})`, "g"))].map((m) => m[1]!);
+    for (const mark of ["play-complete", "play-touchdown", "play-interception", "play-incomplete", "field-line-strong"])
+      for (const turf of ["field-1", "field-2"]) {
+        const [marks, turfs] = [values(mark), values(turf)];
+        expect(marks).toHaveLength(2);
+        marks.forEach((m, i) => expect(contrast(m, turfs[i]!), `${mark} on ${turf}, theme ${i}`).toBeGreaterThanOrEqual(MIN_CONTRAST));
+      }
+  });
   it("every team is readable on both themes", () => {
     for (const theme of ["dark", "light"] as const)
       for (const id of TEAM_IDS)
