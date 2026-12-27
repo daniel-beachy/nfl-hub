@@ -25,7 +25,18 @@
   color: var(--text-muted);
 }
 .team {
+  color: var(--text);
   font-weight: 600;
+  white-space: nowrap;
+}
+.team::before {
+  content: "";
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--swatch);
 }
 .choices {
   display: flex;
@@ -72,9 +83,14 @@
 
 .figures {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 46%), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4) var(--space-5);
   margin: 0;
+}
+@media (min-width: 40rem) {
+  .figures {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .figures dt {
   color: var(--text-muted);

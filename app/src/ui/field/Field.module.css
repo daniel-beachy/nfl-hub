@@ -22,7 +22,7 @@
 .stage {
   position: relative;
   /* Field.tsx sets the height as the camera moves. */
-  min-height: 18.75rem;
+  min-height: 16rem;
 }
 .stage canvas {
   display: block;
@@ -127,7 +127,7 @@
     height: var(--tap);
   }
   .stepper button {
-    min-width: var(--tap);
+    min-width: 2.5rem;
   }
 }
 .mark {

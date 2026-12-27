@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { playerIndexSchema, playerSeasonSchema, QUALIFY, METRIC_BY_ID, type PlayerSeason, type SeasonType } from "../../../../shared/players.ts";
 import { getTeam } from "../../../../shared/teams.ts";
@@ -110,7 +110,7 @@ function Season({ player, select }: { player: PlayerSeason; select: ReactNode })
             {part.teams.map((t, i) => (
               <span key={t}>
                 {i === 0 ? ", " : " then "}
-                <span className={css.team} style={{ color: colorOf(t) }}>
+                <span className={css.team} style={{ "--swatch": colorOf(t) } as CSSProperties}>
                   {getTeam(t).name}
                 </span>
               </span>

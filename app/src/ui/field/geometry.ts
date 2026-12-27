@@ -99,7 +99,7 @@ export function broadcastPitch(e: Extent, size: Size): number {
 export const rise = (cam: Camera, tilted: number) => Math.max(0, Math.min(1, (cam.pitch - tilted) / (OVERHEAD - tilted)));
 
 /** The height a field takes. Seen from above it is as tall as the scale makes it; tilted, a phone needs less. */
-export const heightFor = (width: number, risen: number) => Math.round(Math.max(300, Math.min(620, width * (0.98 + 0.24 * risen))));
+export const heightFor = (width: number, risen: number) => Math.round(Math.max(256, Math.min(620, width * (0.9 + 0.32 * risen))));
 
 // ---------------------------------------------------------------- where a throw sits inside its third
 
