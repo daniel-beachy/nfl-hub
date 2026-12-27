@@ -68,7 +68,7 @@ export function weeksThrown(file: PlaysFile, type: SeasonType): Map<string, numb
   }
   return new Map([...by].map(([id, w]) => [id, [...w].sort((a, b) => a - b)]));
 }
-/** "1 to 5, 8, 10 to 12" */
+/** "1 to 5, 8, 10, 11" */
 export function rangesText(weeks: readonly number[]): string {
   const runs: [number, number][] = [];
   for (const w of weeks) {
@@ -76,5 +76,5 @@ export function rangesText(weeks: readonly number[]): string {
     if (last && w === last[1] + 1) last[1] = w;
     else runs.push([w, w]);
   }
-  return runs.map(([a, b]) => (a === b ? `${a}` : `${a} to ${b}`)).join(", ");
+  return runs.map(([a, b]) => (a === b ? `${a}` : b === a + 1 ? `${a}, ${b}` : `${a} to ${b}`)).join(", ");
 }

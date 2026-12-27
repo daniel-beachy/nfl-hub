@@ -76,7 +76,7 @@ test("one receiver is picked out on the field, in the list and in the address", 
 
   // Another team forgets the man and the weeks, and keeps the season.
   await field.getByLabel("Player").selectOption({ label: "Puka Nacua, 166" });
-  await page.getByLabel("Team", { exact: true }).selectOption("KC");
+  await page.getByLabel("Team").and(page.locator("select")).selectOption("KC");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kansas City Chiefs");
   await expect(page).toHaveURL(/team\/KC\?season=2025$/);
 });

@@ -34,6 +34,6 @@ describe("who gets the ball", () => {
 it("a change of quarterback shows in the weeks each one threw", () => {
   const weeks = weeksThrown(file, "reg");
   expect([weeks.get("q1"), weeks.get("q2")]).toEqual([[1, 2], [3]]);
-  expect(rangesText([1, 2, 3, 5, 7, 8])).toBe("1 to 3, 5, 7 to 8");
+  expect(rangesText([1, 2, 3, 5, 7, 8])).toBe("1 to 3, 5, 7, 8");
   expect(rangesText([])).toBe("");
 });
