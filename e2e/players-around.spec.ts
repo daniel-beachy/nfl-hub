@@ -106,6 +106,8 @@ test("a link opens the same page and view, and again after a reload", async ({ p
       // What every choice on the page is set to.
       return page.locator("main").evaluate((m) => [...m.querySelectorAll("select")].map((s) => s.value).concat([...m.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent!)));
     };
+    // From nowhere, as a link is: between two # addresses nothing would load, and the wait in look() would be over at once.
+    await page.goto("about:blank");
     await page.goto(`./#/${hash}`);
     const first = await look();
     await page.reload();
