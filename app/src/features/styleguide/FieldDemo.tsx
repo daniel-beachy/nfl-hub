@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { leagueSchema, passPlay, playsFileSchema, runPlay, stripsSchema, type League, type PlaysFile, type Strips } from "../../../../shared/players.ts";
 import { loadData } from "../../lib/data.ts";
-import { Field, type FieldCamera } from "../../ui/field/Field.tsx";
+import type { FieldView } from "../../lib/prefs.ts";
+import { PassField } from "../../ui/field/PassField.tsx";
 import { passPeak, PassSideView, RunSideView, SmallStrip } from "../../ui/field/SideView.tsx";
 import { PASS_EXTENT, RUN_EXTENT, smallPeak } from "../../ui/field/strips.ts";
 import { Card, Notice } from "../../ui/primitives.tsx";
@@ -35,7 +36,7 @@ export function FieldDemo() {
 }
 
 function Fields({ data }: { data: Data }) {
-  const [camera, setCamera] = useState<FieldCamera>("broadcast");
+  const [view, setView] = useState<FieldView>("broadcast");
   const { throws, wr, te, runs, peak } = useMemo(() => {
     const [a, b] = [passes(data.wr, "targets"), passes(data.te, "targets")];
     return {
@@ -51,7 +52,7 @@ function Fields({ data }: { data: Data }) {
   return (
     <div className={css.stack}>
       <Card title={`Field: ${QB.name}, ${NOTE}`}>
-        <Field label={`${QB.name}, ${NOTE}`} plays={throws} camera={camera} onCamera={setCamera} league={data.league.reg.passing} leftOut={data.qb.throws?.leftOut.reg} />
+        <PassField label={`${QB.name}, ${NOTE}`} plays={throws} view={view} onView={setView} league={data.league.reg.passing} leftOut={data.qb.throws?.leftOut.reg} />
       </Card>
       <Card title={`Side view, two players on one scale: ${WR.name} and ${TE.name}`}>
         <div className={css.stack}>

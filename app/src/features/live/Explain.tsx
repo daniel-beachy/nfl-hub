@@ -2,7 +2,7 @@ import { createContext, useContext, useId, type ReactNode } from "react";
 import type { GameView } from "../../lib/espn/timeshift.ts";
 import type { Analysis } from "./analysis.ts";
 import { explain, type StatId } from "./explainers.ts";
-import css from "./Explain.module.css";
+import css from "../../ui/Term.module.css";
 
 // A stat's name drawn as a button; tapping it opens its explainer (M2-7). The game page
 // provides the delayed view and its analysis, so examples come from plays already seen.

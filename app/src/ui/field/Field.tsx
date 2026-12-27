@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { LeftOut, PassPlay, PassZones } from "../../../../shared/players.ts";
 import { Segmented } from "../primitives.tsx";
 import css from "./Field.module.css";
@@ -25,7 +25,8 @@ export interface FieldProps {
   /** When set, only these throws keep their color: one receiver's targets on a team's field. */
   focus?: ((p: PassPlay) => boolean) | null;
   camera: FieldCamera;
-  onCamera?: (c: FieldCamera) => void;
+  /** The page's own controls, first above the field: the switch between views. */
+  controls?: ReactNode;
   /** The league's zone table for the same plays (league.json). Leave it out when `show` narrows them: the comparison would not be fair. */
   league?: PassZones | null;
   leftOut?: LeftOut;
@@ -35,14 +36,13 @@ export interface FieldProps {
   extent?: Extent;
 }
 
-const CAMERAS = [{ value: "broadcast", label: "Broadcast" }, { value: "overhead", label: "Overhead" }] as const;
 const LEAGUE_MODES = [{ value: "off", label: "Off" }, { value: "share", label: "How often" }, { value: "epa", label: "EPA each" }] as const;
 const TURN_STEP = 0.15;
 const RISE_MS = 480;
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Field({ label, plays, show, focus, camera, onCamera, league = null, leftOut, noun = "throw", extent }: FieldProps) {
+export function Field({ label, plays, show, focus, camera, controls, league = null, leftOut, noun = "throw", extent }: FieldProps) {
   const colors = useFieldColors();
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -50,6 +50,8 @@ export function Field({ label, plays, show, focus, camera, onCamera, league = nu
   const [hidden, toggle] = useHidden();
   const [mode, setMode] = useState<LeagueMode>("off");
   const [turned, setTurned] = useState(false);
+  // The camera straightens on its way up, so nothing is left to reset.
+  if (turned && camera === "overhead") setTurned(false);
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
   const captionId = useId();
 
@@ -131,10 +133,6 @@ export function Field({ label, plays, show, focus, camera, onCamera, league = nu
     setTurned(Math.abs(next) > 0.01);
     repaint();
   };
-  const chooseCamera = (c: FieldCamera) => {
-    setTurned(false);
-    onCamera?.(c);
-  };
 
   // A press that moves sideways turns the field; one that does not picks the nearest throw.
   const press = useRef<{ x: number; yaw: number; moved: boolean } | null>(null);
@@ -162,7 +160,7 @@ export function Field({ label, plays, show, focus, camera, onCamera, league = nu
   return (
     <figure className={css.field} aria-labelledby={captionId} data-camera={camera}>
       <div className={css.controls}>
-        {onCamera && <Segmented label="View" options={CAMERAS} value={camera} onChange={chooseCamera} />}
+        {controls}
         {league && (
           <div className={css.league}>
             <span>Against the league</span>

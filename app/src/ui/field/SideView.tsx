@@ -13,8 +13,8 @@ import { GapTable, ZoneTable } from "./tables.tsx";
 // `extent`): then a yard is as wide and a play as tall in both.
 
 /** The canvas and everything around it, whichever kind of play it holds. */
-function Strips<T>({ shown, layoutOf, draw, describe, alt, noun, filter, caption, label, table }: {
-  shown: readonly T[]; layoutOf: (width: number) => Layout; draw: (g: CanvasRenderingContext2D, l: Layout, selected: T | null, c: FieldColors) => Hit<T>[];
+function Strips<T>({ controls, shown, layoutOf, draw, describe, alt, noun, filter, caption, label, table }: {
+  controls?: ReactNode; shown: readonly T[]; layoutOf: (width: number) => Layout; draw: (g: CanvasRenderingContext2D, l: Layout, selected: T | null, c: FieldColors) => Hit<T>[];
   describe: (t: T) => PlayText; alt: string; noun: string; filter: ReactNode; caption: ReactNode; label: string; table: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -40,6 +40,7 @@ function Strips<T>({ shown, layoutOf, draw, describe, alt, noun, filter, caption
   const over = (e: PointerEvent) => e.pointerType === "mouse" && picker.hover(nearest(hits.current, e, 9));
   return (
     <figure className={css.field} aria-labelledby={captionId}>
+      {controls && <div className={css.controls}>{controls}</div>}
       <div ref={box} className={css.stage} style={{ height }}>
         <canvas ref={canvas} role="img" aria-label={alt} onClick={(e) => picker.press(nearest(hits.current, e as unknown as PointerEvent, reachOf(e as unknown as PointerEvent)))} onPointerMove={over} onPointerLeave={picker.leave} />
         <PlayTip text={active === null ? null : describe(active)} at={tip} width={width} />
@@ -67,6 +68,8 @@ export interface PassSideProps {
   league?: PassZones | null;
   leftOut?: LeftOut;
   noun?: "throw" | "target";
+  /** The page's own controls, above the drawing. */
+  controls?: ReactNode;
   /** The same for views that are compared; by default just enough for these plays. */
   extent?: Extent;
   /** The most plays at one yard of one row (`passPeak`), the largest of the views compared. */
@@ -78,7 +81,7 @@ export const passPeak = (plays: readonly PassPlay[]) => {
 };
 const passLayout = (width: number): Layout => ({ width, rows: 3, rowHeight: width < 480 ? 116 : 150 });
 
-export function PassSideView({ label, plays, league = null, leftOut, noun = "throw", extent, peak }: PassSideProps) {
+export function PassSideView({ label, plays, league = null, leftOut, noun = "throw", controls, extent, peak }: PassSideProps) {
   const [hidden, toggle] = useHidden();
   const all = useMemo(() => plays.map(placed).filter((p) => p !== null), [plays]);
   const shown = useMemo(() => all.filter((p) => !hidden.has(p.play.result)), [all, hidden]);
@@ -96,7 +99,7 @@ export function PassSideView({ label, plays, league = null, leftOut, noun = "thr
   const left = leftOut && leftOutText(leftOut);
   return (
     <Strips
-      shown={shown} layoutOf={passLayout} draw={draw} describe={(p) => describePass(p.play)} noun={noun} label={label}
+      controls={controls} shown={shown} layoutOf={passLayout} draw={draw} describe={(p) => describePass(p.play)} noun={noun} label={label}
       alt={`${label}: ${plural(all.length, noun)} from the side, in three rows for left, middle and right. The numbers are in the table below.`}
       filter={<ResultFilter results={RESULT_ORDER} count={(r) => all.filter((p) => p.play.result === r).length} hidden={hidden} onToggle={toggle} />}
       caption={<>

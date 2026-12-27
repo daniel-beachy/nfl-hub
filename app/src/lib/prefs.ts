@@ -11,6 +11,9 @@ import { TEAM_IDS } from "../../../shared/teams.ts";
 
 export const PREFS_KEY = "nfl-hub:prefs:v1";
 
+export const FIELD_VIEWS = ["broadcast", "side", "overhead"] as const;
+export type FieldView = (typeof FIELD_VIEWS)[number];
+
 const prefsSchema = z.object({
   theme: z.enum(["dark", "light"]).catch("dark"),
   favoriteTeam: z.enum(TEAM_IDS).nullable().catch(null),
@@ -20,6 +23,9 @@ const prefsSchema = z.object({
   liveDelaySeconds: z.number().min(0).max(600).catch(0),
   /** False while Dan has switched to "live"; the calibrated delay is kept for switching back. */
   liveDelayOn: z.boolean().catch(true),
+  /** The last view chosen for a field of throws: for one player or team, and for comparing. */
+  fieldView: z.enum(FIELD_VIEWS).catch("broadcast"),
+  fieldViewCompare: z.enum(FIELD_VIEWS).catch("side"),
 });
 export type Prefs = z.infer<typeof prefsSchema>;
 
