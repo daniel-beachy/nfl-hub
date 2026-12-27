@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, type CSSProperties, type RefObject } from "react";
+import { memo, useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
 import { Link, useSearchParams } from "react-router";
 import { METRIC_BY_ID, playerIndexSchema, playerLeadersSchema, POSITION_GROUPS, QUALIFY, stripsSchema, type LeaderRow, type LeaderTable, type MetricId, type PassStrip, type PlayerLeaders, type PositionGroup, type RunStrip, type SeasonType, type Strips } from "../../../../shared/players.ts";
 import { formatMetric } from "../../lib/metrics.ts";
@@ -10,7 +10,7 @@ import { PASS_EXTENT, RUN_EXTENT, smallPeak, xAt } from "../../ui/field/strips.t
 import { Notice, PageHeader, Segmented } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
 import { useDocumentTitle } from "../live/parts.tsx";
-import { barText, formatAverage, ranked, readChoice, SET_LABELS, setsOf, sortBy, type Choice, type ColumnSet, type Ranked } from "./leaders.ts";
+import { averageOf, barText, formatAverage, ranked, readChoice, SET_LABELS, setsOf, sortBy, type Choice, type ColumnSet, type Ranked } from "./leaders.ts";
 import { SeasonSelect, TypeSwitch } from "./parts.tsx";
 import shared from "./Players.module.css";
 import css from "./Leaders.module.css";
@@ -111,7 +111,7 @@ function Leaders({ data, table, type, strips }: { data: PlayerLeaders; table: Le
     <>
       <div className={css.controls}>
         <Segmented label="Position" options={POSITION_GROUPS.map((g) => ({ value: g, label: g }))} value={group} onChange={setGroup} />
-        <Segmented label="Who is listed" options={[{ value: "bar", label: "Qualified" }, { value: "all", label: "Everyone" }]} value={everyone ? "all" : "bar"} onChange={(v) => change((p) => (v === "all" ? p.set("who", "all") : p.delete("who")))} />
+        <Segmented label="Who is listed" options={[{ value: "bar", label: "Qualified" }, { value: "all", label: "All" }]} value={everyone ? "all" : "bar"} onChange={(v) => change((p) => (v === "all" ? p.set("who", "all") : p.delete("who")))} />
         <label className={shared.pick}>
           <span>Columns</span>
           <select value={choice.set} onChange={(e) => setColumns(e.target.value as ColumnSet)}>
@@ -134,7 +134,7 @@ function Leaders({ data, table, type, strips }: { data: PlayerLeaders; table: Le
       {rows.length ? (
         <Table box={box} rows={rows} choice={choice} table={table} strips={byId} peak={peak} season={data.season} type={type} onSort={onSort} />
       ) : (
-        <Notice title={`No ${PLURAL[group]} have played enough yet`}>Choose Everyone to see all of them.</Notice>
+        <Notice title={`No ${PLURAL[group]} have played enough yet`}>Choose All to see everyone who has played.</Notice>
       )}
       <div className={shared.note}>
         <p>
@@ -145,7 +145,7 @@ function Leaders({ data, table, type, strips }: { data: PlayerLeaders; table: Le
         <p className={css.legend}>
           <span>
             {runs
-              ? "Beside each name are his called runs by yards gained, one row a gap, from left end at the top to right end."
+              ? `Beside each name are his called runs by yards gained, one row a gap, from left end at the top to right end. Runs of more than ${RUN_EXTENT.hi} yards stand at the edge.`
               : `Beside each name are ${group === "QB" ? "his throws" : "the throws to him"} by depth, in three rows: left at the top, middle, right.`}{" "}
             Taller means more plays, on one scale for the whole table.
           </span>
@@ -180,10 +180,18 @@ function Table({ box, rows, choice, table, strips, peak, season, type, onSort }:
   const { group, columns, sort, dir } = choice;
   const { colorOf } = useTeamColors();
   const { favoriteTeam } = usePrefs();
+  // A link can sort by a column that is off the side: bring it in, once.
+  useEffect(() => {
+    const el = box.current;
+    const [name, on] = [el?.querySelector("thead th"), el?.querySelector("thead [aria-sort]")];
+    if (!el || !name || !on) return;
+    const [b, n, c] = [el, name, on].map((x) => x.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
+    if (c.right > b.right) el.scrollBy({ left: c.left - n.right });
+  }, [box]);
   const query = `?season=${season}${type === "post" ? "&type=post" : ""}`;
   return (
     // Its own scrolling box, so the names stay at the side and the heads on top.
-    <div ref={box} className={css.box} role="region" aria-label={`Leaders, ${PLURAL[group]}`} tabIndex={0}>
+    <div ref={box} className={css.box} role="region" aria-label={`Leaders, ${PLURAL[group]}, ${SET_LABELS[choice.set].toLowerCase()}`} tabIndex={0}>
       <table className={css.table}>
         <thead>
           <tr>
@@ -196,9 +204,9 @@ function Table({ box, rows, choice, table, strips, peak, season, type, onSort }:
             {columns.map((id) => (
               <th key={id} scope="col" aria-sort={id !== sort ? undefined : dir === "asc" ? "ascending" : "descending"}>
                 <button type="button" title={METRIC_BY_ID[id].label} onClick={() => onSort(id)}>
+                  {id === sort && <i aria-hidden="true">{dir === "asc" ? "▲" : "▼"}</i>}
                   <span aria-hidden="true">{METRIC_BY_ID[id].short}</span>
                   <span className="visually-hidden">{METRIC_BY_ID[id].label}</span>
-                  <i aria-hidden="true">{id !== sort ? "" : dir === "asc" ? "▲" : "▼"}</i>
                 </button>
               </th>
             ))}
@@ -211,10 +219,10 @@ function Table({ box, rows, choice, table, strips, peak, season, type, onSort }:
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row">Average of the qualified</th>
+            <th scope="row">Qualified average</th>
             {columns.map((id) => {
-              const v = table.averages[group][id];
-              return <td key={id} data-sorted={id === sort}>{v === undefined ? "–" : formatAverage(id, v)}</td>;
+              const v = averageOf(table.rows, group, id);
+              return <td key={id} data-sorted={id === sort}>{v === null ? "–" : formatAverage(id, v)}</td>;
             })}
           </tr>
         </tfoot>

@@ -76,6 +76,14 @@ export function barText(t: Pick<LeaderTable, "qualify" | "qualifyScale">, group:
   return type === "post" ? `${least} in the playoffs` : t.qualifyScale < 1 ? `${least} so far (${full} over a full season)` : least;
 }
 
+/**
+ * The mean over the qualified players who have the number. Worked out here: the averages in
+ * leaders.json are rounded like the metric itself, which makes 15.3 touchdowns 15.
+ */
+export function averageOf(rows: readonly LeaderRow[], group: PositionGroup, id: MetricId): number | null {
+  const v = rows.flatMap((r) => (r.positionGroup === group && r.qualified ? (r.metrics[id] ?? []) : []));
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
 /** An average of whole numbers keeps one decimal while they are small: 0.8 fumbles, not 1. */
 export function formatAverage(id: MetricId, v: number): string {
   if (METRIC_BY_ID[id].decimals > 0) return formatMetric(id, v);

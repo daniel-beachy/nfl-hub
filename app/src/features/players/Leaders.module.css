@@ -69,8 +69,8 @@
 }
 .name {
   display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr);
-  gap: var(--space-1);
+  grid-template-columns: 1.4rem minmax(0, 1fr);
+  gap: 2px;
   align-items: baseline;
 }
 .place {
@@ -92,6 +92,7 @@
 }
 .team em {
   font-style: normal;
+  white-space: nowrap;
 }
 .table tbody tr[data-favorite="true"] th:first-child {
   box-shadow: inset 3px 0 0 var(--team);
@@ -131,7 +132,6 @@
   color: var(--text);
 }
 .table thead i {
-  width: 0.75rem;
   color: var(--accent);
   font-size: 0.625rem;
   font-style: normal;
