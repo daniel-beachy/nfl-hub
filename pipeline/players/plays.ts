@@ -68,6 +68,7 @@ export function yardCounts(yards: readonly number[]): YardCounts {
   for (const y of yards) counts[y - lo]!++;
   return [lo, ...counts];
 }
+const sorted = (yards: readonly number[]) => [...yards].sort((a, b) => a - b);
 function passStrip(plays: readonly Play[]): PassStrip {
   const cells = [0, 1, 2].map(() => [[], [], [], []] as number[][]);
   let unknown = 0;
@@ -77,7 +78,7 @@ function passStrip(plays: readonly Play[]): PassStrip {
     if (side === null || air === null) unknown++;
     else cells[side]![resultOf(row)]!.push(air);
   }
-  return { cells: cells.map((c) => c.map(yardCounts)), unknown };
+  return { cells: cells.map(([inc, comp, td, int]) => [yardCounts(inc!), yardCounts(comp!), sorted(td!), sorted(int!)]), unknown };
 }
 const runYards = (r: Row) => num(r.rushing_yards) ?? n0(r.yards_gained);
 function runStrip(plays: readonly Play[]): RunStrip {
@@ -89,7 +90,7 @@ function runStrip(plays: readonly Play[]): RunStrip {
     if (gap === null) unknown++;
     else cells[gap]![flag(row.rush_touchdown) ? 1 : 0]!.push(runYards(row));
   }
-  return { cells: cells.map((c) => c.map(yardCounts)), unknown };
+  return { cells: cells.map(([runs, td]) => [yardCounts(runs!), sorted(td!)]), unknown };
 }
 
 // ---------------------------------------------------------------- the build
@@ -137,8 +138,8 @@ export function buildPlays(inp: PlaysInputs): PlaysOutput {
     const person = (pid: string) =>
       get(peopleIndex, pid, () => people.push({ id: pid, name: inp.people.get(pid)?.name ?? inp.nameOf(pid), positionGroup: inp.people.get(pid)?.positionGroup ?? null }) - 1);
     // The sort is stable, so plays keep the play-by-play's order within a game.
-    const sorted = (k: Role) => lists[k].plays.map((p) => ({ ...p, g: gameIndex.get(p.game)! })).sort((a, b) => a.g - b.g);
-    const passes = (k: "throws" | "targets"): PassTuple[] => sorted(k).map(({ row: r, g }) => {
+    const inOrder = (k: Role) => lists[k].plays.map((p) => ({ ...p, g: gameIndex.get(p.game)! })).sort((a, b) => a.g - b.g);
+    const passes = (k: "throws" | "targets"): PassTuple[] => inOrder(k).map(({ row: r, g }) => {
       const caught = flag(r.complete_pass);
       // The passer keeps yards after a lateral; the receiver's own count stops there.
       const yards = caught ? num(k === "throws" ? r.passing_yards : r.receiving_yards) ?? n0(r.yards_gained) : 0;
@@ -148,7 +149,7 @@ export function buildPlays(inp: PlaysInputs): PlaysOutput {
         person(r.passer_id as string), str(r.receiver_id) === null ? null : person(r.receiver_id as string),
       ];
     });
-    const runs = (): RunTuple[] => sorted("runs").map(({ row: r, g }) => {
+    const runs = (): RunTuple[] => inOrder("runs").map(({ row: r, g }) => {
       const scramble = flag(r.qb_scramble);
       return [
         g, n0(r.qtr), clockOf(r), num(r.down), num(r.ydstogo), num(r.yardline_100),

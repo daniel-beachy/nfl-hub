@@ -32,6 +32,7 @@ function totals(f: PlaysFile, type: "reg" | "post"): Totals {
 const compared = new Map<string, { n: number; off: number }>();
 const lines: string[] = [];
 let zonesOff = 0;
+let kneels = 0;
 for (const name of readdirSync(join(root, "players"))) {
   const p = playerSeasonSchema.parse(read(`players/${name}`));
   const f = playsFileSchema.parse(read(`plays/${name}`));
@@ -47,7 +48,11 @@ for (const name of readdirSync(join(root, "players"))) {
       const official = box.metrics[id] ?? 0;
       const c = compared.get(id) ?? { n: 0, off: 0 };
       if (official !== 0 || v !== 0) c.n++;
-      if (official !== v) {
+      // A kneel-down is counted, not listed, so its yards (0 to -3 each) are the box score's alone.
+      const short = v - official;
+      if (id === "rushYards" && short > 0 && short <= 3 * (f.runs?.leftOut[type].kneels ?? 0)) kneels++;
+      else if (id === "rushYards" && !f.runs && official <= 0) kneels++;
+      else if (official !== v) {
         c.off++;
         off.push(`${id} ${v} here, ${official} in the box score`);
       }
@@ -59,7 +64,7 @@ for (const name of readdirSync(join(root, "players"))) {
 }
 stripsSchema.parse(read("strips.json"));
 const sizes = ["strips.json", ...readdirSync(join(root, "plays")).map((n) => `plays/${n}`)].map((n) => [n, statSync(join(root, n)).size] as const).sort((a, b) => b[1] - a[1]);
-console.log(`${season}: ${lines.length} player lines differ from the box score; ${zonesOff} differ from their zone tables`);
+console.log(`${season}: ${lines.length} player lines differ from the box score; ${kneels} more only by the yards of kneel-downs; ${zonesOff} differ from their zone tables`);
 for (const [id, c] of compared) console.log(`  ${id}: ${c.n - c.off} of ${c.n} equal`);
 console.log(lines.join("\n"));
 console.log(`Files: ${sizes.length}, ${(sizes.reduce((t, s) => t + s[1], 0) / 1e6).toFixed(1)} MB; largest ${sizes.slice(0, 3).map(([n, b]) => `${n} ${(b / 1000).toFixed(0)} KB`).join(", ")}`);

@@ -108,7 +108,7 @@ describe("strips", () => {
   });
   it("counts per side and result for passers and receivers, per gap for runners, without scrambles", () => {
     const { reg, post } = build().strips;
-    expect(reg.passing[QB]).toEqual({ cells: [[[], [5, 3], [], []], [[], [], [-2, 1], []], [[], [], [], [25, 1]]], unknown: 1 });
+    expect(reg.passing[QB]).toEqual({ cells: [[[], [5, 3], [], []], [[], [], [-2], []], [[], [], [], [25]]], unknown: 1 });
     expect(reg.receiving[WR]!.unknown).toBe(0);
     expect(reg.rushing[RB]).toEqual({ cells: [[[4, 1], []], [[], []], [[], []], [[-1, 1], []], [[], []], [[], []], [[], []]], unknown: 1 });
     expect(reg.league.passing).toEqual(reg.passing[QB]);

@@ -9,7 +9,7 @@ You never need nflverse. Everything the Players pages need is already built from
 | What | Where | Size | Use it for |
 |---|---|---|---|
 | **Fixtures** (real files, one season) | `e2e/fixtures/data/players/` on `main` | 1.2 MB, 15 files | Playwright tests and building pages: always there, no network |
-| **Everything** (2020 to today) | `players/` on this repo's `derived` branch | about 47 MB, about 4,500 files | Checking pages against every season, team and player |
+| **Everything** (2020 to today) | `players/` on this repo's `derived` branch | about 80 MB, about 9,000 files | Checking pages against every season, team and player |
 | Same, as the site serves it | `https://daniel-beachy.github.io/nfl-hub/data/players/...` | | The app in production reads `./data/players/...` |
 
 The file shapes are in `docs/DATA-CONTRACT.md` section 10, and the zod schemas and the metric catalog (labels, units, which way is better, one-sentence descriptions for explainers) in `shared/players.ts`. Load files in the app with `loadData("players/...", schema)` like every other page.
@@ -41,7 +41,7 @@ If the fetch is refused, try `https://raw.githubusercontent.com/daniel-beachy/nf
 ## What not to do
 
 - **Do not run `npm run players` in the cloud.** It downloads nflverse and will fail. It also is not needed: the workflow runs it twice a day.
-- **Do not commit the full data to `main`.** It is reproducible (plan 5.3) and 47 MB; it lives on `derived`. Add to the fixtures only what a test needs, copied unchanged.
+- **Do not commit the full data to `main`.** It is reproducible (plan 5.3) and 80 MB; it lives on `derived`. Add to the fixtures only what a test needs, copied unchanged.
 - **Do not hand-edit fixture values.** Change them in flight in the test.
 
 ## If a page needs something the files do not have
@@ -60,6 +60,7 @@ If that is too slow or risky for the change, leave a note in `~/brain/ideas/nfl-
 - **Percentiles** are for qualified players in the regular season only (`percentiles` is null otherwise) and are oriented so 100 is best. For neutral metrics (`higherIsBetter: null`, such as aDOT) 100 is just the highest.
 - **The leaders table lists everyone**; `qualified` and `qualify` (the bar applied this season, scaled by weeks played) are there for a threshold toggle. `averages` per position group are the scatter crosshairs.
 - **Zones:** 12 passing cells (always in order, behind-left first) and 7 rushing gaps (left end first), each with its own numbers and the league's for the same cell. `league.json` has the league tables alone. A zone table is absent when the player had no play of that kind.
+- **Play lists** (`plays/{id}.json`, `plays/team-{team}.json`) hold every throw, target and run, for the fields. Load one only when a field is shown, and read its tuples with `passPlay` and `runPlay`.
 - **Team files** give each player's numbers for that team only (a traded player shows up on both teams) and leave out NGS, PFR and FTN metrics, which have no team split. For those, open the player's own file.
 - **2026 is in progress.** `throughWeek` says how far; the qualifying bar scales with it. The current season changes every day; past seasons change only when nflverse corrects something.
 - **Headshots** are URLs on `static.www.nfl.com`; some players have none (`headshot: null`).
