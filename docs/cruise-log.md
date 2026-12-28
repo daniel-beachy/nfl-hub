@@ -51,6 +51,8 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-28 01:17 UTC | lock | S4
 2026-12-28 01:55 UTC | done | S4 | Live, workflow green. The blocker, all ten majors and the minors of docs/qa/2026-12-28-M1.md are fixed, except that a tie at tenth place among the stat leaders is still cut. Week 15 is now taken after its Monday game; the buttons under a chart hold the newest numbers and say of which day; the bookmakers' margin no longer comes back when they drop eliminated teams. The page fixes have browser tests that fail on the old code. One push had red checks: the standings were too wide in another system font; fixed in the next push and tried with seven font settings. Looked at 1440, 1280, 1024 and 375 px, mostly dark, some light. Next is S3, which must be done by a run that wrote none of L1 to L5; this one stopped to leave it a fresh start. Not tried on a real phone, Safari or Firefox. Subagents: none
 2026-12-28 02:06 UTC | lock | S3
+2026-12-28 02:36 UTC | done | S3 | Report only: docs/qa/2026-12-28-M2.md, 20 findings from 339 real finals, replays and a real game in progress. 4 blockers (scores that drop to 0-0 for a minute or more; one bad timestamp freezes a game when the delay is on; six touchdowns with an official EPA of 0.0; a try's result shows with its touchdown), 8 majors, 7 minor, 1 polish. EPA totals, swings, turnovers, request rate, failures and the delay by ESPN's own times hold up. Not checked: Safari, Firefox, real phones, a whole live game, ep-validate (needs nflverse). Subagents: 1 Opus
+2026-12-28 02:36 UTC | lock | S5
 
 ## For the owner
 
