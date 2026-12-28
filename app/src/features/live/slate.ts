@@ -1,4 +1,4 @@
-import type { ModelSeason } from "../../../../shared/model.ts";
+import { homeDiff, winProb, type ModelSeason } from "../../../../shared/model.ts";
 import type { TeamId } from "../../../../shared/teams.ts";
 import type { WeekQuery } from "../../lib/espn/source.ts";
 import { notPlayed } from "../../lib/espn/game.ts";
@@ -31,15 +31,24 @@ export function groupSlate(slate: SlateView, favorite: TeamId | null): SlateGrou
   };
 }
 
+const KICKOFF_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+
 /**
- * The hub model's pregame chance for the home team (plan 8.3), or null when the model has
- * no forecast for this game: it forecasts only games not yet final when it last ran.
- * Matched on the two teams and a kickoff within two days of the model's game date.
+ * The hub model's pregame chance for the home team (plan 8.3), or null without a model file.
+ * `current.games` has the games not yet played when the model last ran, matched on the two
+ * teams and a kickoff within two days. For a game since played, the same number comes from
+ * the ratings as they stood that morning: the latest point on or before the game's date.
  */
-export function hubHomeWin(model: ModelSeason | null, game: { home: TeamId; away: TeamId; kickoff: number }): number | null {
-  const games = model?.current?.games ?? [];
-  const match = games.find((m) => m.home === game.home && m.away === game.away && Math.abs(Date.parse(`${m.date}T12:00:00Z`) - game.kickoff) <= 2 * 86_400_000);
-  return match?.homeWinProb ?? null;
+export function hubHomeWin(model: ModelSeason | null, game: { home: TeamId; away: TeamId; kickoff: number; neutral?: boolean }): number | null {
+  if (!model) return null;
+  const match = (model.current?.games ?? []).find((m) => m.home === game.home && m.away === game.away && Math.abs(Date.parse(`${m.date}T12:00:00Z`) - game.kickoff) <= 2 * 86_400_000);
+  if (match) return match.homeWinProb;
+  const date = KICKOFF_DATE.format(game.kickoff);
+  const points = model.points ?? [];
+  const teams = points.findLast((p) => p.date <= date)?.teams;
+  // After the newest point the ratings may be behind: only games the model has already counted.
+  if (!teams || date >= points.at(-1)!.date) return null;
+  return winProb(homeDiff(teams[game.home].rating, teams[game.away].rating, game.neutral ?? false, model.params));
 }
 
 // --- Finding past games (M2-8) ---------------------------------------------------------

@@ -59,10 +59,10 @@ export interface TeamSummary {
 
 export interface DriveRow {
   drive: DriveView;
-  /** Yards from the offense's own goal line, 0 to 100, where the drive started and the furthest line it reached. */
+  /** Yards from the offense's own goal line, 0 to 100, where the drive started and where it ended, before any kick. */
   from: number | null;
   to: number | null;
-  /** Snaps by the offense (passes, rushes, kicks, penalties). */
+  /** Passes, runs and kneels, as ESPN counts a drive's plays: no kicks, no penalties without a play. */
   snaps: number;
 }
 
@@ -89,8 +89,10 @@ export interface Analysis {
   drives: DriveRow[];
   /** The plays that moved win probability most, biggest first. */
   swings: PlayRow[];
-  /** Home win probability after each play that has one, by elapsed game time. */
+  /** Home win probability after each play that has one, by elapsed game time. A finished game ends on its result: 1, 0, or 0.5 for a tie. */
   wp: { elapsed: number; wp: number; row: PlayRow }[];
+  /** The result as the home team's share, 1, 0 or 0.5; null until the game is final for the viewer. */
+  result: number | null;
   /** Game length in seconds at its current period: 3600, or more with overtime. */
   length: number;
   /** Periods drawn (4, or more with overtime) and the length of an overtime period. */
@@ -165,21 +167,48 @@ function summarize(team: TeamId, rows: readonly PlayRow[], view: GameView, hasEp
   };
 }
 
-function driveRow(drive: DriveView, home: TeamId): DriveRow {
+/**
+ * A drive from its passes, runs, kneels and penalties. A kick ends a drive but is no part of
+ * how far it got, and ESPN often gives a punt's spot from the wrong goal line (a punt from a
+ * team's own 43 as 43 yards from the end zone, so a drive that lost 2 yards drew as 87).
+ * `rows` are the whole game's, so the play before a drive's first one has its score.
+ */
+function driveRow(drive: DriveView, rows: readonly PlayRow[], indexOf: ReadonlyMap<string, number>, home: TeamId): DriveRow {
   const team = drive.team;
-  const snaps = drive.plays.filter((p) => p.start.team === team && classify(p) !== "none");
-  const first = snaps[0];
-  const last = snaps.at(-1);
+  const own = drive.plays.map((p) => rows[indexOf.get(p.id)!]!).filter((r) => r.offense === team && r.kind !== "none");
+  const moves = own.filter((r) => r.kind !== "kick");
   const spot = (y: number | null) => (y !== null && y >= 0 && y <= 100 ? 100 - y : null);
-  let to: number | null = null;
+  const last = moves.at(-1);
+  // A drive that is only a kick (a field goal after a turnover) starts and ends where it was kicked.
+  const from = spot((moves[0] ?? own[0])?.play.start.yardsToEndzone ?? null);
+  let to = from;
   if (last && team) {
-    const i = drive.plays.indexOf(last);
-    if (isTouchdown(last, drive.plays[i - 1], team === home) && last.end.yardsToEndzone === 0) to = 100;
-    else if (last.end.team === team && last.end.yardsToEndzone !== null && last.end.yardsToEndzone > 0) to = spot(last.end.yardsToEndzone);
-    else to = spot(last.start.yardsToEndzone);
+    const { start, end } = last.play;
+    const began = spot(start.yardsToEndzone);
+    if (isTouchdown(last.play, rows[indexOf.get(last.play.id)! - 1]?.play, team === home)) to = 100;
+    else if (end.team === team && end.yardsToEndzone !== null && end.yardsToEndzone > 0) to = spot(end.yardsToEndzone);
+    // The ball was lost, or a half ended: as far as the play itself went.
+    else to = began === null ? null : Math.min(100, Math.max(0, began + (last.gain ?? 0)));
   }
-  return { drive, from: spot(first?.start.yardsToEndzone ?? null), to, snaps: snaps.length };
+  return { drive, from, to, snaps: own.filter((r) => r.gain !== null).length };
 }
+
+/**
+ * After a game's last snap the win probability is the result. The numbers themselves can stop
+ * short: nflverse gives a touchdown the value from before its try, so a game lost on a failed
+ * two-point pass ends at 49%. A last snap without a number (nflverse gives a kneel none)
+ * stays without: the line then just runs on to the result.
+ */
+function settle(rows: PlayRow[], result: number): void {
+  const last = rows.findLastIndex((r) => r.kind !== "none");
+  const r = rows[last];
+  if (!r || r.homeWp === null) return;
+  rows[last] = { ...r, homeWp: result, wpa: r.wpa === null ? null : result - (r.homeWp - r.wpa) };
+  for (let i = last + 1; i < rows.length; i++) if (rows[i]!.homeWp !== null) rows[i] = { ...rows[i]!, homeWp: result, wpa: 0 };
+}
+
+/** Whether a play can be what moved a game: not a timeout, a period marker or a kneel, whatever number stands next to it. */
+const canSwing = (r: PlayRow) => (r.kind !== "none" && r.kind !== "kneel") || r.play.scoring || /kickoff/i.test(r.play.type);
 
 /** Below this share of matchable plays matched, ESPN's win probability is kept: a chart mixing two models would mislead. */
 export const NFLVERSE_WP_MIN_SHARE = 0.9;
@@ -228,6 +257,12 @@ export function analyze(view: GameView, table: EpTable | null, official: Officia
       elapsed: elapsedAt(play.period, play.clock, ot),
     };
   });
+  const result = view.status === "final" && view.score && rows.length ? (Math.sign(view.score.home - view.score.away) + 1) / 2 : null;
+  if (result !== null) settle(rows, result);
+  const wp = rows.filter((r) => r.homeWp !== null).map((r) => ({ elapsed: r.elapsed, wp: r.homeWp!, row: r }));
+  const end = rows.at(-1);
+  if (result !== null && wp.length && end && wp.at(-1)!.wp !== result) wp.push({ elapsed: end.elapsed, wp: result, row: end });
+  const indexOf = new Map(rows.map((r, i) => [r.play.id, i]));
   const countedRows = rows.filter((r) => r.counts);
   const hasEpa = table !== null || use !== null;
   const lastPeriod = plays.at(-1)?.period ?? 1;
@@ -238,12 +273,13 @@ export function analyze(view: GameView, table: EpTable | null, official: Officia
     wpSource,
     official: use ? { matchable: canMatch, matched, counted: countedRows.length, countedOfficial: countedRows.filter((r) => r.official?.epa != null).length } : null,
     teams: { home: summarize(view.home, rows, view, hasEpa), away: summarize(view.away, rows, view, hasEpa) },
-    drives: view.drives.map((d) => driveRow(d, view.home)),
+    drives: view.drives.map((d) => driveRow(d, rows, indexOf, view.home)),
     swings: rows
-      .filter((r) => r.wpa !== null && Math.abs(r.wpa) >= 0.005)
+      .filter((r) => r.wpa !== null && Math.abs(r.wpa) >= 0.005 && canSwing(r))
       .sort((a, b) => Math.abs(b.wpa!) - Math.abs(a.wpa!))
       .slice(0, 5),
-    wp: rows.filter((r) => r.homeWp !== null).map((r) => ({ elapsed: r.elapsed, wp: r.homeWp!, row: r })),
+    wp,
+    result,
     length: lastPeriod <= 4 ? 3600 : 3600 + (lastPeriod - 4) * ot,
     periods: Math.max(4, lastPeriod),
     ot,

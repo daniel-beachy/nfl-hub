@@ -56,6 +56,7 @@ export interface GameView {
   home: LiveGame["home"];
   away: LiveGame["away"];
   kickoff: number;
+  neutral: boolean;
   status: "pre" | "in" | "final";
   /** ESPN's word for a game that was called off before a play ("Canceled", "Postponed"): no score then. */
   off: string | null;
@@ -77,7 +78,7 @@ export function viewAt(game: LiveGame, cutoff: number, boxHistory: Stamped<LiveB
   const plays = game.plays.filter((p) => p.at <= cutoff);
   const all = plays.length === game.plays.length;
   const last = plays.at(-1);
-  const base = { id: game.id, home: game.home, away: game.away, kickoff: game.kickoff, dropped: game.dropped, off: game.plays.length ? null : game.off };
+  const base = { id: game.id, home: game.home, away: game.away, kickoff: game.kickoff, neutral: game.neutral, dropped: game.dropped, off: game.plays.length ? null : game.off };
 
   // Called off without a play: there is nothing to spoil and nothing to show.
   if (base.off) return { ...base, status: "final", score: null, period: null, clock: null, situation: null, plays: [], drives: [], box: { state: "none" } };
@@ -159,7 +160,7 @@ export function slateAt(history: Stamped<LiveSlate>[], cutoff: number): SlateVie
     // No copy from the viewer's moment. A game that has not started, or is long over, gives nothing away.
     if (g.state === "pre" || g.kickoff + SURELY_OVER_MS <= cutoff) return { ...g, syncing: false };
     syncing = true;
-    return { id: g.id, kickoff: g.kickoff, home: g.home, away: g.away, state: "in", score: null, period: null, clock: null, detail: null, situation: null, syncing: true };
+    return { id: g.id, kickoff: g.kickoff, neutral: g.neutral, home: g.home, away: g.away, state: "in", score: null, period: null, clock: null, detail: null, situation: null, syncing: true };
   });
   return { season: newest.season, seasonType: newest.seasonType, week: newest.week, games, syncingSeconds: syncing ? Math.max(1, Math.ceil((history[0]!.at - cutoff) / 1000)) : null };
 }

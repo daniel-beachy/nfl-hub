@@ -66,6 +66,7 @@ export function summaryAt(full: EspnSummary, at: number): EspnSummary {
       competitions: [
         {
           date: comp.date,
+          ...(comp.neutralSite === undefined ? {} : { neutralSite: comp.neutralSite }),
           competitors: comp.competitors.map((c) => ({ homeAway: c.homeAway, team: c.team, ...(lastPlay ? { score: String(c.homeAway === "home" ? lastPlay.homeScore : lastPlay.awayScore) } : {}) })),
           status: { type: { state: lastPlay ? "in" : "pre" } },
         },
@@ -105,6 +106,7 @@ function scoreboardAt(full: EspnSummary, at: number) {
         date: comp.date,
         competitions: [
           {
+            ...(full.header.competitions[0]!.neutralSite === undefined ? {} : { neutralSite: full.header.competitions[0]!.neutralSite }),
             competitors: comp.competitors,
             status: { displayClock: lastPlay?.clock.displayValue, period: lastPlay?.period.number, type: { state: gameState, shortDetail: gameState === "post" ? "Final" : undefined } },
             ...(situation ? { situation } : {}),

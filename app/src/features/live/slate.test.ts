@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { ModelSeason } from "../../../../shared/model.ts";
+import { modelSeasonSchema, type ModelSeason } from "../../../../shared/model.ts";
 import { normalizeScoreboard, normalizeSummary } from "../../lib/espn/game.ts";
 import { parseScoreboard, parseSummary } from "../../lib/espn/schemas.ts";
 import { slateAt, viewAt, type SlateGameView } from "../../lib/espn/timeshift.ts";
@@ -85,6 +85,24 @@ describe("hubHomeWin", () => {
   const model = { current: { date, winDist: {}, games: [{ id: "m", week: 10, date, home: game.home, away: game.away, homeWinProb: 0.62 }] } } as unknown as ModelSeason;
   it("finds the model's pregame odds for the same two teams that week", () => {
     expect(hubHomeWin(model, game)).toBe(0.62);
+  });
+  it("works a played game's odds out from the ratings of that morning, the same number the file had listed", () => {
+    const file = modelSeasonSchema.parse(JSON.parse(readFileSync(join(import.meta.dirname, "../../../../e2e/fixtures/data/model/2026.json"), "utf8")));
+    const last = file.points.at(-1)!;
+    const listed = file.current!.games.filter((g) => g.week === Math.min(...file.current!.games.map((x) => x.week)) + 1);
+    expect(listed.length).toBeGreaterThan(5);
+    // The file as it will be once those games are played: gone from the list, and newer points.
+    const later = { ...file, current: null, points: [...file.points, { ...last, date: "2027-02-20" }] };
+    let same = 0;
+    for (const g of listed) {
+      const p = hubHomeWin(later, { home: g.home, away: g.away, kickoff: Date.parse(`${g.date}T18:00:00Z`) })!;
+      if (Math.abs(p - g.homeWinProb) < 0.0006) same++;
+      expect(hubHomeWin(later, { home: g.home, away: g.away, kickoff: Date.parse(`${g.date}T18:00:00Z`), neutral: true })!).toBeLessThan(p);
+    }
+    // All but a game abroad, where the file knows there is no home advantage.
+    expect(same).toBeGreaterThanOrEqual(listed.length - 1);
+    // Newer than the last ratings: not known.
+    expect(hubHomeWin({ ...file, current: null }, { home: "KC", away: "LV", kickoff: Date.parse("2027-02-14T18:00:00Z") })).toBeNull();
   });
   it("is null when the teams are swapped, the date is far off, or there is no model", () => {
     expect(hubHomeWin(model, { ...game, home: game.away, away: game.home })).toBeNull();

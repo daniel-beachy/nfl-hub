@@ -134,7 +134,7 @@ function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: numbe
       </div>
       {s && view.status === "in" && !between(view) && <FieldStrip view={view} />}
       {!view.off && <div className={css.headerFoot}>
-        {view.status !== "pre" && homeWp !== null ? (
+        {view.status === "final" ? null : view.status !== "pre" && homeWp !== null ? (
           <WpBar home={view.home} away={view.away} homeWp={homeWp} label={wpLabel} />
         ) : hub !== null ? (
           <WpBar home={view.home} away={view.away} homeWp={hub} label="Hub model, pregame" />
@@ -150,7 +150,7 @@ function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: numbe
           {analysis?.hasEpa && view.plays.length > 0 && <EpaSourceBadge analysis={analysis} />}
           {hub !== null && view.status !== "pre" && (
             <span className={css.meta}>
-              Hub pregame: {hub >= 0.5 ? view.home : view.away} {Math.round(Math.max(hub, 1 - hub) * 100)}%
+              {view.status === "final" ? "Before the game, hub model" : "Hub pregame"}: {hub >= 0.5 ? view.home : view.away} {Math.round(Math.max(hub, 1 - hub) * 100)}%
             </span>
           )}
         </div>

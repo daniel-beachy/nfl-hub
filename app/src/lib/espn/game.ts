@@ -88,6 +88,8 @@ export interface LiveGame {
   fetchedAt: number;
   kickoff: number;
   season: number | null;
+  /** Neither team's own stadium: no home advantage in the pregame odds. */
+  neutral: boolean;
   /** ESPN's state right now. Not for display: a delayed viewer may not be there yet. */
   state: GameState;
   /** ESPN's word when the game was called off ("Canceled", "Postponed"). */
@@ -238,6 +240,7 @@ export function normalizeSummary(raw: EspnSummary, fetchedAt: number, dropped = 
     fetchedAt,
     kickoff,
     season: raw.header.season?.year ?? null,
+    neutral: comp.neutralSite ?? false,
     state: comp.status.type.state,
     off: notPlayed(comp.status.type.shortDetail ?? comp.status.type.detail),
     home: teams.home,
@@ -253,6 +256,7 @@ export function normalizeSummary(raw: EspnSummary, fetchedAt: number, dropped = 
 export interface SlateGame {
   id: string;
   kickoff: number;
+  neutral?: boolean;
   state: GameState;
   home: TeamId;
   away: TeamId;
@@ -284,6 +288,7 @@ function toSlateGame(e: EspnEvent): SlateGame | null {
   return {
     id: e.id,
     kickoff,
+    neutral: comp.neutralSite ?? false,
     state: gameState,
     home: teams.home,
     away: teams.away,
