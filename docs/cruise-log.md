@@ -47,6 +47,8 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-28 00:47 UTC | lock | S1
 2026-12-28 00:50 UTC | done | S1 | A delay over a minute reads as m:ss everywhere, and the slate's note comes after the games. Looked at 1440, 1024 and 375 px on this week's real slate. Also confirmed on the published 2025 data: B10 lowered 199 players' target shares, raised none and changed no other number; no placeholder name is left in the 2026 award files. S2 and S3 need a run that wrote none of L1 to L5. Not tried on a real phone, Safari or Firefox. Subagents: none
 2026-12-28 01:06 UTC | lock | S2
+2026-12-28 01:17 UTC | done | S2 | Report only: docs/qa/2026-12-28-M1.md, 18 findings: 1 blocker (week 15's odds were captured three minutes before the Monday game, so every source but the Hub Model leaves it out), 10 majors, 6 minor, 1 polish. Today's odds, seeds and records since 2020, leaders and awards agree with ESPN and the markets; all 4,734 imported values equal the old tracker's. Not checked: most of Bovada's own page (feed empty), Safari, Firefox, real phones. Subagents: 2 Opus
+2026-12-28 01:17 UTC | lock | S4
 
 ## For the owner
 
