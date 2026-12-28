@@ -8,6 +8,7 @@ import { SERIES_SCHEMA_VERSION, seasonSeriesSchema, type SeasonSeries } from "..
 import type { Snapshot, SourceBlock } from "../shared/snapshot.ts";
 import { getTeam, TEAM_IDS, teamsInConference, teamsInDivision, type TeamId } from "../shared/teams.ts";
 import { loadSnapshots } from "./health.ts";
+import { REFERENCE_SOURCES, settledBy } from "./sources/settle.ts";
 import { isMain, parseArgs, readJsonIfExists, REPO_ROOT, writeFileAtomic } from "./lib/files.ts";
 import { addDays, FIRST_SEASON } from "./model/stage.ts";
 
@@ -55,6 +56,64 @@ export function hubLookup(model: ModelSeason | null): (date: string) => ModelPoi
   };
 }
 
+// ---------------------------------------------------------------- reading a snapshot
+
+/** Spellings one source uses for a player every other source spells differently, by candidateKey's rules. */
+const SPELLINGS: Readonly<Record<string, string>> = { "jaxson smithnjigba": "Jaxon Smith-Njigba" };
+
+const plainName = (name: string) => name.toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
+
+/** "Derek Stingley Jr. (HOU)." is Derek Stingley Jr.: a code Bovada's adapter left in before 2026-12-28 goes. */
+export function cleanName(name: string): string {
+  const bare = name.replace(/\s*\([A-Za-z]{2,5}\)\.?$/, "").trim();
+  return SPELLINGS[plainName(bare)] ?? bare;
+}
+
+/** A group of odds counts as complete without the margin only from here up: less is missing data, not a margin. */
+const LEAST_SUM = 0.95;
+
+/**
+ * A snapshot as the series read it. Snapshots are never rewritten, so what an old one says in
+ * another way is put right here, in memory:
+ *  - a market group whose missing teams are all out of it (docs/DATA-CONTRACT.md 2.2 step 10) is
+ *    scaled to add up to 1, as finalize does for a complete one. Books stop quoting eliminated
+ *    teams, and without this their margin came back as a step in every line (QA-M1-9);
+ *  - Bovada's win totals taken over from the old tracker are left out: they are one line of the
+ *    ladder as quoted, ours the median of the whole ladder, up to three wins apart (QA-M1-3);
+ *  - candidates are named the same way everywhere (`cleanName`).
+ */
+export function readable(snapshot: Snapshot): Snapshot {
+  const sources: Snapshot["sources"] = {};
+  for (const [id, block] of Object.entries(snapshot.sources) as [SourceId, SourceBlock][]) {
+    const teams = Object.fromEntries(Object.entries(block.teams).map(([t, v]) => [t, { ...v }])) as SourceBlock["teams"];
+    const raw = { ...block.raw };
+    if (snapshot.imported && id === "bovada") for (const v of Object.values(teams)) delete v!.wins;
+    if (MARKETS.includes(id)) {
+      const references = REFERENCE_SOURCES.filter((r) => r !== id).map((r) => snapshot.sources[r]).filter((b): b is SourceBlock => b !== undefined && b.status !== "error");
+      for (const metric of GROUP_METRICS) {
+        for (const group of groupsOf(metric)) {
+          const quoted = group.filter((t) => teams[t]?.[metric] !== undefined);
+          if (!quoted.length || quoted.length === group.length) continue;
+          const out = group.every((t) => teams[t]?.[metric] !== undefined || (block.raw[`${metric}Settled.${t}`] ?? settledBy(references, metric, t)) === 0);
+          const sum = quoted.reduce((s, t) => s + teams[t]![metric]!, 0);
+          if (!out || sum < LEAST_SUM) continue;
+          for (const t of quoted) {
+            teams[t]![metric] = roundFor(metric)(teams[t]![metric]! / sum);
+            raw[scaledKey(metric, t)] = 1;
+          }
+        }
+      }
+    }
+    const awards = Object.fromEntries(Object.entries(block.awards).map(([m, list]) => [m, list!.map((c) => ({ ...c, name: cleanName(c.name) }))])) as SourceBlock["awards"];
+    sources[id] = { ...block, teams, raw, awards };
+  }
+  return { ...snapshot, sources };
+}
+
+const GROUP_METRICS = ["superBowl", "conference", "seed1", "division"] as const;
+const scaledKey = (metric: TeamMetric, team: TeamId) => `${metric}Scaled.${team}`;
+const groupsOf = (metric: (typeof GROUP_METRICS)[number]): TeamId[][] => [...new Map(TEAM_IDS.map((t) => groupOf(metric, t)!).map((g) => [g.join(), g])).values()];
+
 // ---------------------------------------------------------------- consensus
 
 /** The teams a group metric is de-vigged over (docs/DATA-CONTRACT.md 2.2 step 4). */
@@ -69,13 +128,14 @@ function groupOf(metric: TeamMetric, team: TeamId): TeamId[] | null {
 /**
  * Whether a market value was de-vigged. Group metrics: finalize de-vigs a market's group exactly
  * when the whole group is present, so a complete group means de-vigged (this also covers
- * snapshots written before `normalized` existed). Playoffs: only when the block says so (both
+ * snapshots written before `normalized` existed); `readable` does the same for a group that
+ * lacks only teams that are out. Playoffs: only when the block says so (both
  * sides of a two-way price). Wins are not probabilities: one basis for all.
  */
 export function isDevigged(block: SourceBlock, metric: TeamMetric, team: TeamId): boolean {
   if (metric === "wins") return true;
   const group = groupOf(metric, team);
-  if (group) return group.every((t) => block.teams[t]?.[metric] !== undefined);
+  if (group) return block.raw[scaledKey(metric, team)] === 1 || group.every((t) => block.teams[t]?.[metric] !== undefined);
   return block.normalized?.[metric] === true;
 }
 
@@ -102,7 +162,7 @@ export function consensusValue(snapshot: Snapshot, metric: TeamMetric, team: Tea
 /** Same person across sources and days: gsis id when matched, else the name without case, punctuation or suffix. */
 export function candidateKey(c: { playerId: string | null; name: string }): string {
   if (c.playerId) return `id:${c.playerId}`;
-  return `name:${c.name.toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+(jr|sr|ii|iii|iv)$/, "").replace(/\s+/g, " ").trim()}`;
+  return `name:${plainName(c.name).replace(/\s+(jr|sr|ii|iii|iv)$/, "")}`;
 }
 
 interface Candidate { playerId: string | null; name: string; team: TeamId | null }
@@ -236,13 +296,28 @@ function buildSeries(
   } satisfies SeasonSeries);
 }
 
+/** Every Monday game is over by then: past midnight on the east coast, in summer and winter time. */
+const NIGHT_OVER = "T06:00:00";
+
+/**
+ * Whether a snapshot was taken after the last game of the week that ends on `p.date`. The date alone
+ * does not say so: a snapshot's day is in UTC, so one from 01:12 comes before a Monday night game
+ * that kicks off at 01:15 (week 15 of 2026, QA-M1-1). In the regular season its own context knows
+ * which weeks were complete; without one, and in the postseason, the time decides.
+ */
+function afterWeek(s: Snapshot, p: { week: number; date: string }): boolean {
+  if (s.date < p.date) return false;
+  const done = s.context?.phase === "regular" ? s.context.lastCompletedWeek : null;
+  return done !== null ? done >= p.week : s.date > p.date || s.capturedAt >= `${p.date}${NIGHT_OVER}`;
+}
+
 export interface WeekPoint { week: number; date: string; snapshot: Snapshot | undefined; hub: ModelPoint | null }
 
 /**
  * One point per completed week (docs/PLAN.md 6.3). The calendar comes from the hub model's
  * `weekComplete` points (the day after each week's last game, from the schedule); each week uses
- * the first snapshot on or after that day and before the next week ends, skipping snapshots taken
- * while games were in progress. Week 0 is the preseason: the latest snapshot on or before the
+ * the first snapshot taken after that game and before the next week ends (`afterWeek`), skipping
+ * snapshots taken while games were in progress. Week 0 is the preseason: the latest snapshot on or before the
  * first game day. A week with no such snapshot is still a point (dated the day after its last
  * game) with the hub value only. Without a model file the calendar falls back to the snapshots'
  * own `lastCompletedWeek`.
@@ -256,7 +331,7 @@ export function weekPoints(snapshots: readonly Snapshot[], model: ModelSeason | 
       const snapshot =
         p.week === 0
           ? usable.filter((s) => s.date <= p.date).at(-1)
-          : usable.find((s) => s.date >= p.date && (next === undefined || s.date < next));
+          : usable.find((s) => afterWeek(s, p) && (next === undefined || s.date < next));
       return { week: p.week, date: snapshot?.date ?? p.date, snapshot, hub: p };
     });
   }
@@ -271,12 +346,23 @@ export function weekPoints(snapshots: readonly Snapshot[], model: ModelSeason | 
   return out;
 }
 
+/** One spelling per person in the whole file ("A.J. Brown", not also "AJ Brown"), the newest: the page follows a candidate from source to source by name. */
+function sameNames(snapshots: Snapshot[]): Snapshot[] {
+  const names = new Map<string, string>();
+  const each = (s: Snapshot, fn: (c: { playerId: string | null; name: string }) => void) =>
+    Object.values(s.sources).forEach((b) => Object.values(b!.awards).forEach((l) => l!.forEach(fn)));
+  for (const s of snapshots.toReversed()) each(s, (c) => names.set(candidateKey(c), names.get(candidateKey(c)) ?? c.name));
+  for (const s of snapshots) each(s, (c) => (c.name = names.get(candidateKey(c))!)); // `readable` made these copies
+  return snapshots;
+}
+
 export interface CompiledSeason { daily: SeasonSeries; weekly: SeasonSeries }
 
 /** Both files for one season, or null when there is nothing to compile. Pure apart from `now`. */
 export function compileSeason(inputs: Inputs, now: Date): CompiledSeason | null {
-  const { snapshots, model } = inputs;
-  if (!snapshots.length && !model) return null;
+  const { model } = inputs;
+  if (!inputs.snapshots.length && !model) return null;
+  const snapshots = sameNames(inputs.snapshots.map(readable));
   const byDate = new Map(snapshots.map((s) => [s.date, s]));
   const hub = hubLookup(model);
 

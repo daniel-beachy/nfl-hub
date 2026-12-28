@@ -87,10 +87,10 @@ export function medianWins(lines: { line: number; over: number }[]): number | nu
   return exact ? exact.line : null;
 }
 
-/** "Joe Burrow (CIN)" -> name and team code. */
+/** "Joe Burrow (CIN)" -> name and team code; also "Mike Washington Jr. (LV)." and a college, "(CLEM)", which is no team. */
 function splitCandidate(text: string): { name: string; code: string | null } {
   const t = text.replace(/\s+/g, " ").trim();
-  const m = /^(.*?) ?\(([A-Za-z]{2,3})\)$/.exec(t);
+  const m = /^(.*?) ?\(([A-Za-z]{2,5})\)\.?$/.exec(t);
   return m ? { name: m[1]!.trim(), code: m[2]! } : { name: t, code: null };
 }
 

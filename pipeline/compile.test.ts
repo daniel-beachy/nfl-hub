@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { ModelPoint, ModelSeason } from "../shared/model.ts";
 import type { AwardCandidate, Snapshot, SourceBlock, TeamValues } from "../shared/snapshot.ts";
 import { TEAM_IDS, type TeamId } from "../shared/teams.ts";
-import { candidateKey, compileSeason, consensusValue, hubLookup, median, weekPoints } from "./compile.ts";
+import { candidateKey, cleanName, compileSeason, consensusValue, hubLookup, median, readable, weekPoints } from "./compile.ts";
 
 const now = new Date("2026-11-15T09:00:00Z");
 
@@ -70,6 +70,49 @@ describe("consensus", () => {
   it("wins have one basis; rounded to 2 decimals", () => {
     const s = snap("2026-11-01", { bovada: block("wins", 10.5), draftkings: block("wins", 11.25) });
     expect(consensusValue(s, "wins", "KC")).toBe(10.88);
+  });
+});
+
+describe("what is put right when old snapshots are read", () => {
+  const odds = (values: Partial<Record<TeamId, number>>, extra: Partial<SourceBlock> = {}): SourceBlock =>
+    ({ ...block("division", 0, extra, []), teams: Object.fromEntries(Object.entries(values).map(([t, v]) => [t, { division: v }])) });
+  const fpi = odds({ KC: 0.3, LV: 0.001, LAC: 0, DEN: 0.699 });
+
+  it("takes the margin out of a group that lacks only teams that are out (QA-M1-9)", () => {
+    const s = readable(snap("2026-12-07", { "espn-fpi": fpi, draftkings: odds({ KC: 0.4, DEN: 0.8 }), polymarket: odds({ KC: 0.35, LV: 0, LAC: 0, DEN: 0.65 }) }));
+    expect(s.sources.draftkings!.teams).toEqual({ KC: { division: 0.3333 }, DEN: { division: 0.6667 } });
+    // Now on one basis with the complete market, so both count.
+    expect(consensusValue(s, "division", "KC")).toBe(0.3417);
+    expect(consensusValue(s, "division", "LV")).toBeNull();
+    // The snapshot's own record of who is out counts too, without any other source.
+    const own = readable(snap("2026-12-07", { bovada: odds({ KC: 0.4, DEN: 0.8 }, { raw: { "divisionSettled.LV": 0, "divisionSettled.LAC": 0 } }) }));
+    expect(own.sources.bovada!.teams.DEN).toEqual({ division: 0.6667 });
+  });
+
+  it("leaves a group as quoted when a missing team may still be in it, or has won it, or too little is there", () => {
+    const raw = { KC: { division: 0.4 }, DEN: { division: 0.8 } };
+    expect(readable(snap("2026-12-07", { draftkings: odds({ KC: 0.4, DEN: 0.8 }) })).sources.draftkings!.teams).toEqual(raw);
+    expect(readable(snap("2026-12-07", { "espn-fpi": odds({ LV: 0.2, LAC: 0 }), draftkings: odds({ KC: 0.4, DEN: 0.8 }) })).sources.draftkings!.teams).toEqual(raw);
+    const won = readable(snap("2026-12-07", { "espn-fpi": odds({ LV: 0.99, LAC: 0 }), draftkings: odds({ KC: 0.4, DEN: 0.8 }) }));
+    expect(won.sources.draftkings!.teams).toEqual(raw);
+    expect(readable(snap("2026-12-07", { "espn-fpi": fpi, draftkings: odds({ KC: 0.4 }) })).sources.draftkings!.teams).toEqual({ KC: { division: 0.4 } });
+    // A forecast is never rescaled, and a complete group already was.
+    expect(readable(snap("2026-12-07", { "espn-fpi": odds({ KC: 0.6, DEN: 0.6 }), kalshi: odds({ KC: 0.5, LV: 0, LAC: 0, DEN: 0.5 }) })).sources["espn-fpi"]!.teams.KC).toEqual({ division: 0.6 });
+  });
+
+  it("leaves out Bovada's win totals from the old tracker, which measured something else (QA-M1-3)", () => {
+    const s = { ...snap("2026-10-20", { bovada: block("wins", 9.5), "espn-fpi": block("wins", 12) }), imported: { from: "nfl-season-tracker-v3", importedAt: "2026-11-15T00:00:00.000Z", note: "x" } } as Snapshot;
+    expect(readable(s).sources.bovada!.teams.KC!.wins).toBeUndefined();
+    expect(readable(s).sources["espn-fpi"]!.teams.KC!.wins).toBe(12);
+    expect(readable(snap("2026-12-20", { bovada: block("wins", 9.5) })).sources.bovada!.teams.KC!.wins).toBe(9.5);
+    expect(s.sources.bovada!.teams.KC!.wins).toBe(9.5); // the snapshot itself is untouched
+  });
+
+  it("names a candidate without a code in brackets, and one player's odd spelling (QA-M1-10, 11)", () => {
+    expect(cleanName("Mike Washington Jr. (LV).")).toBe("Mike Washington Jr.");
+    expect(cleanName("Chris Johnson (CLEM)")).toBe("Chris Johnson");
+    expect(cleanName("Jaxson Smith-Njigba")).toBe("Jaxon Smith-Njigba");
+    expect(cleanName("Jaxson Dart")).toBe("Jaxson Dart");
   });
 });
 
@@ -156,6 +199,19 @@ describe("weekly series", () => {
     ]);
   });
 
+  it("a snapshot from before the week's last game is not that week's point, whatever its UTC date (QA-M1-1)", () => {
+    const at = (date: string, time: string, lastCompletedWeek: number | null, phase: "regular" | "postseason" = "regular"): Snapshot => ({
+      ...snap(date, { draftkings: block("superBowl", 0.1) }), capturedAt: `${date}T${time}:00.000Z`, context: { phase, lastCompletedWeek, gamesInProgress: false },
+    });
+    // 01:12 UTC on Tuesday is Monday evening, before kickoff; 04:22 can be after the game, and the context knows.
+    expect(weekPoints([at("2026-09-22", "01:12", 1), at("2026-09-23", "15:28", 2)], m).find((p) => p.week === 2)!.date).toBe("2026-09-23");
+    expect(weekPoints([at("2026-09-22", "04:22", 2), at("2026-09-23", "15:28", 2)], m).find((p) => p.week === 2)!.date).toBe("2026-09-22");
+    // Without a week count the time decides.
+    expect(weekPoints([at("2026-09-22", "01:12", null), at("2026-09-23", "01:12", null)], m).find((p) => p.week === 2)!.date).toBe("2026-09-23");
+    expect(weekPoints([at("2026-09-22", "08:00", 18, "postseason")], m).find((p) => p.week === 2)!.date).toBe("2026-09-22");
+    expect(weekPoints([at("2026-09-22", "01:12", 18, "postseason")], m).find((p) => p.week === 2)!.snapshot).toBeUndefined();
+  });
+
   it("the weekly file: week numbers aligned with dates, the hub from each week's own point", () => {
     const { weekly, daily } = compileSeason({ season: 2026, snapshots, model: m }, now)!;
     expect(weekly.weeks).toEqual([0, 1, 2, 3]);
@@ -196,6 +252,17 @@ describe("awards", () => {
     ]);
     expect(daily.awards.mvp!.consensus!.candidates).toEqual([{ playerId: null, name: "Josh Allen", team: "BUF", values: [0.35, null] }]);
     expect(daily.awards.mvp!.consensus!.availability).toEqual({ firstDate: "2026-11-01", lastDate: "2026-11-01", daysMissingInLast7: 6 });
+  });
+
+  it("one person is one candidate under one name in every source (QA-M1-10)", () => {
+    const snapshots = [
+      snap("2026-11-01", {
+        draftkings: awardBlock([cand("Jaxon Smith-Njigba", 0.05), cand("A.J. Brown", 0.02)]), polymarket: awardBlock([cand("Jaxson Smith-Njigba", 0.11), cand("AJ Brown", 0.03)]), kalshi: awardBlock([cand("Jaxon Smith-Njigba", 0.095)]),
+      }),
+    ];
+    const mvp = compileSeason({ season: 2026, snapshots, model: null }, now)!.daily.awards.mvp!;
+    expect(mvp.consensus!.candidates.map((c) => [c.name, c.values[0]])).toEqual([["Jaxon Smith-Njigba", 0.095], ["A.J. Brown", 0.025]]);
+    expect(mvp.polymarket!.candidates.map((c) => c.name)).toEqual(["Jaxon Smith-Njigba", "A.J. Brown"]);
   });
 
   it("drops unnamed slots from old snapshots, and ranks by the source's newest board (B8)", () => {
