@@ -3,7 +3,7 @@ import type { AwardMarket, SeriesSourceId } from "../../../../shared/ids.ts";
 import type { SeasonSeries } from "../../../../shared/series.ts";
 import { setSourcePref, usePrefs } from "../../lib/prefs.ts";
 import { Badge, Card } from "../primitives.tsx";
-import { teamColor } from "../theme.ts";
+import { playerColors } from "../theme.ts";
 import { ChartControls } from "./ChartControls.tsx";
 import { chooseSource, followed, nearestIndex, rangeIndexes, rankByLatest, shortDate, SOURCE_INFO, sourcesWithData, staleSince, type Values } from "./model.ts";
 import { SourceTabs, type SourceTab } from "./SourceTabs.tsx";
@@ -61,7 +61,8 @@ export function AwardChart({ title, market, daily, weekly, height = 260, linkFor
   // Someone this source does not list stays isolated for the others, but not here: every line would fade.
   const isolated = view.isolated.filter((name) => ranked.some((r) => r.c.name === name));
   const shown = ranked.filter((r, k) => k < TOP || isolated.includes(r.c.name));
-  const lines: Line[] = shown.map(({ c }) => ({ id: c.name, label: c.name.split(" ").slice(1).join(" ") || c.name, color: c.team ? teamColor(c.team, theme) : neutral, values: c.values }));
+  const colors = playerColors(shown.map((r) => r.c.team), theme, neutral);
+  const lines: Line[] = shown.map(({ c }, i) => ({ id: c.name, label: c.name.split(" ").slice(1).join(" ") || c.name, color: colors[i]!, values: c.values }));
   const favoriteLine = shown.find((r) => r.c.team === favoriteTeam && favoriteTeam !== null)?.c.name ?? null;
 
   const lit = followed(lines, range[0], range[1], isolated, favoriteLine);
@@ -92,9 +93,9 @@ export function AwardChart({ title, market, daily, weekly, height = 260, linkFor
         height={height}
       />
       <div className={css.legend} role="group" aria-label={`Candidates in ${title}. Tap to isolate.`}>
-        {shown.map(({ c, last }) => (
+        {shown.map(({ c, last }, i) => (
           <button key={c.name} type="button" className={css.chip} aria-pressed={isolated.includes(c.name)} onClick={() => view.toggleIsolated(c.name)}>
-            <span className={css.swatch} style={lit.has(c.name) ? { background: c.team ? teamColor(c.team, theme) : neutral } : undefined} />
+            <span className={css.swatch} style={lit.has(c.name) ? { background: colors[i] } : undefined} />
             {c.name}
             {c.team && <span className={css.chipValue}>{c.team}</span>}
             <span className={css.chipValue}>{formatPercent(last[1])}</span>

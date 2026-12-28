@@ -26,7 +26,7 @@ export function ChartControls({ view, hasWeekly }: { view: ChartView; hasWeekly:
   }, [open]);
   const chosen = [SPANS.find((s) => s.value === view.span)!.label, ...(hasWeekly ? [RESOLUTIONS.find((r) => r.value === view.resolution)!.label] : [])].join(" · ");
   return (
-    <div ref={box} className={css.controls} data-open={open}>
+    <div ref={box} className={css.controls} data-open={open} data-one-row>
       <button type="button" className={css.toggle} aria-expanded={open} aria-label={`Chart view: ${chosen}`} onClick={() => setOpen(!open)}>
         {chosen}
         <span aria-hidden="true" className={css.caret} />

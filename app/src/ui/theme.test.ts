@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { apart, colorDistance, contrast, MIN_CONTRAST } from "../../../shared/colors.ts";
 import { TEAM_IDS } from "../../../shared/teams.ts";
-import { matchupColors, SURFACE, teamColor } from "./theme.ts";
+import { matchupColors, playerColors, SURFACE, teamColor } from "./theme.ts";
 
 const tokens = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 
@@ -71,5 +71,17 @@ describe("the two teams of a game (L4)", () => {
     const d = colorDistance("a85a32", "6f7a2e");
     expect(d.normal).toBeGreaterThan(0.12);
     expect(d.colorBlind).toBeLessThan(d.normal / 2);
+  });
+});
+
+describe("players on one chart (L5)", () => {
+  it.each(["dark", "light"] as const)("teammates and teams in like colors get different lines, all readable, on %s", (theme) => {
+    // The passing leaders of 2026, week 10, with a teammate added and someone without a team.
+    const c = playerColors(["GB", "DAL", "LA", "MIN", "HOU", "LA", null], theme, theme === "dark" ? "#e8ebef" : "#14181d");
+    expect(c[0]).toBe(teamColor("GB", theme));
+    for (let i = 0; i < c.length; i++) {
+      expect(contrast(c[i]!, SURFACE[theme])).toBeGreaterThanOrEqual(MIN_CONTRAST);
+      for (let j = 0; j < i; j++) expect(colorDistance(c[i]!, c[j]!).normal, `${i} ${j}: ${c[i]} ${c[j]}`).toBeGreaterThanOrEqual(0.12);
+    }
   });
 });

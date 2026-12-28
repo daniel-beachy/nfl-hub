@@ -20,9 +20,9 @@ const linePath = (card: Locator, id: string) => card.locator(`svg g[data-line="$
 const pressed = (card: Locator, group: string, name: string) => card.getByRole("group", { name: group }).getByRole("button", { name, exact: true });
 
 /** On a phone the span and resolution sit behind one button: open it if it is there and closed. */
-async function controls(card: Locator): Promise<Locator> {
+async function controls(card: Locator, touch: boolean): Promise<Locator> {
   const button = card.getByRole("button", { name: /^Chart view: / });
-  if ((await button.isVisible()) && (await button.getAttribute("aria-expanded")) === "false") await button.click();
+  if ((await button.isVisible()) && (await button.getAttribute("aria-expanded")) === "false") await (touch ? button.tap() : button.click());
   return card;
 }
 
@@ -50,7 +50,7 @@ test("switching source keeps the view, is remembered, and falls back silently", 
   // Set up a view: two teams isolated, the last 8 weeks, daily points.
   await chip(card, "KC").click();
   await chip(card, "BUF").click();
-  await pressed(await controls(card), "How far back", "8 wk").click();
+  await pressed(await controls(card, touch), "How far back", "8 wk").click();
   await pressed(card, "Resolution", "Daily").click();
 
   // On a phone, tap a day on the chart; the tooltip must survive the switch too. (With a
@@ -84,7 +84,7 @@ test("switching source keeps the view, is remembered, and falls back silently", 
   await expect(chip(card, "KC")).toHaveAttribute("aria-pressed", "true");
   await expect(chip(card, "BUF")).toHaveAttribute("aria-pressed", "true");
   await expect(chip(card, "SF")).toHaveAttribute("aria-pressed", "false");
-  await expect(pressed(await controls(card), "How far back", "8 wk")).toHaveAttribute("aria-pressed", "true");
+  await expect(pressed(await controls(card, touch), "How far back", "8 wk")).toHaveAttribute("aria-pressed", "true");
   await expect(pressed(card, "Resolution", "Daily")).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
   if (touch) await expect(card.getByRole("status").locator("div").first()).toHaveText(tappedDay!);
@@ -181,7 +181,7 @@ test("many lines: five leaders and the favorite in color with their names, the r
       expect(c.grey, c.title!).toBe(1);
       if (c.lines === 32) expect(c.lit).toContain("CAR");
     } else expect(c.lit.length, c.title!).toBe(c.lines);
-    const ys = c.names.map((n) => n.box.y).sort((a, b) => a - b);
+    const ys = c.names.map((n) => n.box.y + n.box.height / 2).sort((a, b) => a - b);
     for (let i = 1; i < ys.length; i++) expect(ys[i]! - ys[i - 1]!, c.title!).toBeGreaterThanOrEqual(11.5);
     for (const n of c.names) expect(n.box.right, `${c.title} ${n.text}`).toBeLessThanOrEqual(c.right);
   }
