@@ -95,3 +95,13 @@ export const modelSeasonSchema = z.strictObject({
   standings: modelStandingsSchema.nullable().optional(),
 });
 export type ModelSeason = z.infer<typeof modelSeasonSchema>;
+
+/** Probability the home team wins, from the rating difference including home field. */
+export function winProb(diff: number): number {
+  return 1 / (1 + 10 ** (-diff / 400));
+}
+
+/** Home minus away rating, with home-field advantage unless the site is neutral. */
+export function homeDiff(home: number, away: number, neutral: boolean, p: { hfa: number }): number {
+  return home - away + (neutral ? 0 : p.hfa);
+}

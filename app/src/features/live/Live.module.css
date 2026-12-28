@@ -399,6 +399,18 @@
   margin-top: var(--space-2);
   font-size: var(--text-sm);
 }
+.story {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.story p {
+  margin: 0;
+  max-width: 70ch;
+  line-height: 1.5;
+}
+
 .swings {
   margin-top: var(--space-3);
   padding-top: var(--space-3);

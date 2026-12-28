@@ -1,6 +1,6 @@
 import { scaleLinear } from "d3-scale";
 import { area, line } from "d3-shape";
-import { useId, useState, type PointerEvent } from "react";
+import { useId, useState, type PointerEvent, type ReactNode } from "react";
 import type { GameView } from "../../lib/espn/timeshift.ts";
 import { periodLabel } from "../../lib/periods.ts";
 import { Card } from "../../ui/primitives.tsx";
@@ -9,12 +9,16 @@ import { playText, type Analysis, type PlayRow } from "./analysis.ts";
 import { Explain } from "./Explain.tsx";
 import css from "./Live.module.css";
 import { useWidth } from "./parts.tsx";
+import { storyOf } from "./story.ts";
 
 // Home win probability over game time, shaded toward whichever team is ahead, with the
 // biggest swings numbered and listed below as "What mattered" (plan 9.1). Tap or hover to
-// read any play.
+// read any play. A finished game opens with its story: how it went in a few sentences, the
+// three plays that moved it most, and the line running on to the result.
 
 const H = 190;
+/** Plays listed for a finished game; five while it is on. */
+const FINAL_SWINGS = 3;
 const M = { top: 12, right: 12, bottom: 22, left: 40 };
 
 export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis }) {
@@ -27,7 +31,8 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
   const innerH = H - M.top - M.bottom;
   const x = scaleLinear().domain([0, analysis.length]).range([0, innerW]);
   const y = scaleLinear().domain([0, 1]).range([innerH, 0]);
-  const swings = analysis.swings;
+  const story = storyOf(view, analysis);
+  const swings = story ? analysis.swings.slice(0, FINAL_SWINGS) : analysis.swings;
   const swingIndex = new Map(swings.map((r, i) => [r.play.id, i + 1]));
   const last = pts.at(-1);
 
@@ -44,23 +49,32 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
     if (!pts.length) return;
     const px = e.clientX - e.currentTarget.getBoundingClientRect().left;
     let best = 0;
-    for (let i = 0; i < pts.length; i++) if (Math.abs(x(pts[i]!.elapsed) - px) < Math.abs(x(pts[best]!.elapsed) - px)) best = i;
+    // Of several at one moment the last; and a few pixels of grace at the end of the line, so the result can be read.
+    if (px >= x(pts.at(-1)!.elapsed) - 4) return setHover(pts.length - 1);
+    for (let i = 0; i < pts.length; i++) if (Math.abs(x(pts[i]!.elapsed) - px) <= Math.abs(x(pts[best]!.elapsed) - px)) best = i;
     setHover(best);
   };
   const h = hover !== null ? pts[hover] : undefined;
 
   return (
     <Card
-      title={
-        <>
-          <Explain stat="wp">Win probability</Explain>
-        </>
-      }
-      actions={last && <span className={css.meta}>{`${view.home} ${Math.round(last.wp * 100)}% · ${view.away} ${100 - Math.round(last.wp * 100)}%`}</span>}
+      title={story ? (story.winner ? "How it was won" : "How it ended level") : <Explain stat="wp">Win probability</Explain>}
+      actions={!story && last && <span className={css.meta}>{`${view.home} ${Math.round(last.wp * 100)}% · ${view.away} ${100 - Math.round(last.wp * 100)}%`}</span>}
     >
+      {story && (
+        <div className={css.story} data-testid="story">
+          <p>
+            <strong>{story.result}</strong> {story.lines.join(" ")}
+          </p>
+          {swings.length > 0 && <Swings view={view} swings={swings} title={<>The {swings.length === 1 ? "play" : `${swings.length} plays`} that moved it most</>} />}
+          <h3 className={css.subTitle}>
+            <Explain stat="wp">Win probability ({analysis.wpSource === "nflverse" ? "nflverse" : "ESPN"})</Explain>
+          </h3>
+        </div>
+      )}
       <div ref={ref} className={css.wpChart} style={{ height: H }} data-testid="wp-chart" data-points={pts.length}>
         {width > 0 && (
-          <svg width={width} height={H} role="img" aria-label={last ? `Win probability chart: ${view.home} ${Math.round(last.wp * 100)}% to win after the latest play shown` : "Win probability chart"}>
+          <svg width={width} height={H} role="img" aria-label={story ? `Win probability chart, ending ${story.winner ? `with ${story.winner} winning` : "level"}` : last ? `Win probability chart: ${view.home} ${Math.round(last.wp * 100)}% to win after the latest play shown` : "Win probability chart"}>
             <defs>
               <clipPath id={`${clip}top`}>
                 <rect x={0} y={0} width={innerW} height={y(0.5)} />
@@ -129,7 +143,7 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
         {h ? (
           <>
             <span className={css.meta}>
-              {periodLabel(h.row.play.period)} {h.row.play.clock} · {view.away} {h.row.play.awayScore}–{h.row.play.homeScore} {view.home} · {h.wp >= 0.5 ? view.home : view.away} {Math.round(Math.max(h.wp, 1 - h.wp) * 100)}% to win
+              {periodLabel(h.row.play.period)} {h.row.play.clock} · {view.away} {h.row.play.awayScore}–{h.row.play.homeScore} {view.home} · {story && h === last ? (story.winner ? `${story.winner} won` : "a tie") : `${h.wp >= 0.5 ? view.home : view.away} ${Math.round(Math.max(h.wp, 1 - h.wp) * 100)}% to win`}
             </span>{" "}
             {playText(h.row.play)}
           </>
@@ -137,7 +151,7 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
           <span className={css.meta}>Tap the chart to read any play.</span>
         )}
       </div>
-      {swings.length > 0 && <Swings view={view} swings={swings} />}
+      {!story && swings.length > 0 && <Swings view={view} swings={swings} title={<>What mattered: <Explain stat="wpa">biggest swings</Explain></>} />}
     </Card>
   );
 }
@@ -165,12 +179,10 @@ function placeMarkers(ms: { id: string; n: number; x: number; y: number }[], w: 
   return placed;
 }
 
-function Swings({ view, swings }: { view: GameView; swings: PlayRow[] }) {
+function Swings({ view, swings, title }: { view: GameView; swings: PlayRow[]; title: ReactNode }) {
   return (
     <div className={css.swings}>
-      <h3 className={css.subTitle}>
-        What mattered: <Explain stat="wpa">biggest swings</Explain>
-      </h3>
+      <h3 className={css.subTitle}>{title}</h3>
       <ol className={css.list} data-testid="swings">
         {swings.map((r, i) => {
           const gainer = r.wpa! > 0 ? view.home : view.away;
@@ -180,6 +192,7 @@ function Swings({ view, swings }: { view: GameView; swings: PlayRow[] }) {
               <span>
                 <span className={css.meta}>
                   {periodLabel(r.play.period)} {r.play.clock}
+                  {view.status === "final" && ` · ${view.away} ${r.play.awayScore}–${r.play.homeScore} ${view.home}`}
                 </span>{" "}
                 {playText(r.play)}
               </span>

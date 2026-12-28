@@ -1,3 +1,4 @@
+import { homeDiff, winProb } from "../../shared/model.ts";
 import { isPlayed, N_TEAMS, teamIndex, type ModelGame } from "./types.ts";
 
 // Team ratings: Elo with a margin-of-victory multiplier, a home-field term and regression to
@@ -17,20 +18,13 @@ export const ELO_PARAMS: EloParams = { k: 22, hfa: 52, regress: 0.45 };
 
 export const ELO_MEAN = 1500;
 
+export { homeDiff, winProb };
+
 /** Ratings by team index (see teamIndex). */
 export type Ratings = Float64Array;
 
 export function newRatings(): Ratings {
   return new Float64Array(N_TEAMS).fill(ELO_MEAN);
-}
-
-/** Probability the home team wins, from the rating difference including home field. */
-export function winProb(diff: number): number {
-  return 1 / (1 + 10 ** (-diff / 400));
-}
-
-export function homeDiff(home: number, away: number, neutral: boolean, p: EloParams): number {
-  return home - away + (neutral ? 0 : p.hfa);
 }
 
 /**

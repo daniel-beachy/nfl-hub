@@ -201,6 +201,101 @@ describe("official EPA (M2-8)", () => {
   });
 });
 
+describe("a finished game's win probability with nflverse's numbers (L1)", () => {
+  const read = (path: string) => JSON.parse(readFileSync(join(root, path), "utf8")) as unknown;
+  const p = parseSummary(read("app/src/lib/espn/fixtures/summary-401772873.json"));
+  if (!p.ok) throw new Error(p.error);
+  const v = viewAt(normalizeSummary(p.value, Date.now())!, Infinity);
+  const o = analyze(v, table, officialGameSchema.parse(read("e2e/fixtures/data/live/official/2025/401772873.json")));
+
+  it("ends at the result, not at the 49% nflverse gives before the failed two-point pass", () => {
+    expect(o.wpSource).toBe("nflverse");
+    const td = o.rows.findLast((r) => r.kind === "pass")!;
+    expect(td.official!.homeWp).toBeCloseTo(0.49, 2);
+    // LV scored and lost the game on the try: 38% before, 0% after.
+    expect(td.homeWp).toBe(0);
+    expect(td.wpa).toBeLessThan(-0.3);
+    expect(o.wp.at(-1)!.wp).toBe(0);
+    expect(o.result).toBe(0);
+  });
+});
+
+// L1: made-up drives. DEN is home; spots are yards from the end zone the offense attacks.
+describe("drives on the field (L1)", () => {
+  type Row = { type: string; text: string; team?: string; from: number; end?: [string, number]; score?: [number, number]; down?: number };
+  const ID: Record<string, string> = { DEN: "7", LV: "13" };
+  function game(drives: { team: string; result: string; plays: Row[] }[]) {
+    let n = 0;
+    const raw = {
+      header: { id: "1", competitions: [{ date: "2026-12-20T21:25Z", competitors: [{ homeAway: "home", team: { id: "7" }, score: "0" }, { homeAway: "away", team: { id: "13" }, score: "0" }], status: { type: { state: "post" } } }] },
+      drives: {
+        previous: drives.map((d, i) => ({
+          id: `d${i}`,
+          team: { id: ID[d.team] },
+          displayResult: d.result,
+          plays: d.plays.map((p) => ({
+            id: `p${++n}`, type: { id: "1", text: p.type }, text: p.text, homeScore: p.score?.[0] ?? 0, awayScore: p.score?.[1] ?? 0, period: { number: 1 }, clock: { displayValue: "10:00" }, wallclock: new Date(Date.UTC(2026, 11, 20, 21, 25, n)).toISOString(),
+            start: { down: p.down ?? 1, distance: 10, yardLine: 0, yardsToEndzone: p.from, team: { id: ID[p.team ?? d.team] } },
+            end: p.end ? { down: 1, distance: 10, yardLine: 0, yardsToEndzone: p.end[1], team: { id: ID[p.end[0]] } } : undefined,
+          })),
+        })),
+      },
+    };
+    const parsedGame = parseSummary(raw);
+    if (!parsedGame.ok) throw new Error(parsedGame.error);
+    return analyze(viewAt(normalizeSummary(parsedGame.value, Date.now())!, Infinity), null).drives.map((d) => [d.from, d.to, d.snaps]);
+  }
+  const loss: Row = { type: "Rush", text: "J.Runner left end to DEN 43 for -2 yards (M.Crosby).", from: 55, end: ["DEN", 57] };
+  // ESPN's real mistake: a punt from the offense's own 43 comes as 43 yards from the end zone.
+  const punt: Row = { type: "Punt", text: "J.Crawshaw punts 44 yards to LV 13, Center-M.Fraboni, fair catch by T.Tucker.", from: 43, end: ["LV", 87], down: 4 };
+
+  it("a punt is not part of the drive: one that lost 2 yards goes from the 45 to the 43", () => {
+    expect(game([{ team: "DEN", result: "Punt", plays: [loss, punt] }])).toEqual([[45, 43, 1]]);
+    // A punt wiped out and kicked again changes nothing.
+    const again: Row = { ...punt, type: "Penalty", text: "J.Crawshaw punts 44 yards to LV 13. PENALTY on LV-A.Man, Defensive Offside, 5 yards, enforced at DEN 43 - No Play.", end: ["DEN", 52] };
+    expect(game([{ team: "DEN", result: "Punt", plays: [loss, again, punt] }])).toEqual([[45, 43, 1]]);
+  });
+
+  it("blocked and missed kicks end the drive where the last play did", () => {
+    const run: Row = { type: "Rush", text: "J.Runner up the middle to LV 22 for 3 yards.", from: 25, end: ["DEN", 22] };
+    expect(game([{ team: "DEN", result: "Blocked FG", plays: [run, { type: "Blocked Field Goal", text: "W.Lutz 40 yard field goal is BLOCKED (M.Crosby), RECOVERED by LV-T.Koonce at LV 30.", from: 22, end: ["LV", 60], down: 4 }] }])).toEqual([[75, 78, 1]]);
+    expect(game([{ team: "DEN", result: "Missed FG", plays: [run, { type: "Field Goal Missed", text: "W.Lutz 40 yard field goal is No Good, Wide Right.", from: 22, end: ["LV", 70], down: 4 }] }])).toEqual([[75, 78, 1]]);
+    // Nothing but a kick after a turnover.
+    expect(game([{ team: "DEN", result: "Field Goal", plays: [{ type: "Field Goal Good", text: "W.Lutz 33 yard field goal is GOOD.", from: 15, score: [3, 0] }] }])).toEqual([[85, 85, 0]]);
+  });
+
+  it("a turnover returned for a touchdown is no touchdown drive", () => {
+    const pick: Row = { type: "Interception Return Touchdown", text: "B.Nix pass short left intended for C.Sutton INTERCEPTED by J.Chinn at DEN 40. J.Chinn for 40 yards, TOUCHDOWN. M.Gay extra point is GOOD.", from: 70, end: ["LV", 0], score: [0, 7] };
+    expect(game([{ team: "DEN", result: "Interception Touchdown", plays: [pick] }])).toEqual([[30, 30, 1]]);
+    const strip: Row = { type: "Fumble Return Touchdown", text: "B.Nix sacked at DEN 22 for -8 yards (M.Crosby). FUMBLES (M.Crosby), RECOVERED by LV-M.Crosby at DEN 20. M.Crosby for 20 yards, TOUCHDOWN.", from: 70, end: ["LV", 0], score: [0, 6] };
+    expect(game([{ team: "DEN", result: "Fumble Touchdown", plays: [strip] }])).toEqual([[30, 22, 1]]);
+  });
+
+  it("a touchdown on a drive's first play reaches the end zone, whatever spot ESPN gives its end; a first play after a score does not", () => {
+    const td: Row = { type: "Passing Touchdown", text: "B.Nix pass deep left to C.Sutton for 60 yards, TOUCHDOWN. W.Lutz extra point is GOOD.", from: 60, end: ["DEN", 15], score: [7, 0] };
+    const short: Row = { type: "Rush", text: "J.Runner left guard to DEN 33 for 3 yards.", from: 70, end: ["DEN", 67], score: [7, 0] };
+    expect(game([{ team: "DEN", result: "Touchdown", plays: [td] }, { team: "DEN", result: "End of Half", plays: [short] }])).toEqual([[40, 100, 1], [30, 33, 1]]);
+  });
+
+  it("agrees with ESPN's yards and plays for the fixture games' drives", () => {
+    let n = 0;
+    let off = 0;
+    for (const id of ["401772718", "401772795", "401772921", "401873063", "401772873"]) {
+      const p = parseSummary(JSON.parse(readFileSync(join(root, `app/src/lib/espn/fixtures/summary-${id}.json`), "utf8")));
+      if (!p.ok) throw new Error(p.error);
+      for (const d of analyze(viewAt(normalizeSummary(p.value, Date.now())!, Infinity), null).drives) {
+        const said = /(-?\d+) yards?/.exec(d.drive.description ?? "");
+        if (!said || d.from === null || d.to === null) continue;
+        n++;
+        if (d.to - d.from !== Number(said[1])) off++;
+      }
+    }
+    expect(n).toBeGreaterThan(90);
+    // ESPN measures a lost fumble to where it was recovered.
+    expect(off).toBeLessThanOrEqual(3);
+  });
+});
+
 describe("elapsedAt", () => {
   it("counts game time across quarters and overtime", () => {
     expect(elapsedAt(1, "15:00")).toBe(0);

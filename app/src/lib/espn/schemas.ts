@@ -106,6 +106,7 @@ const summaryFrame = z.object({
       .array(
         z.object({
           date: z.string(),
+          neutralSite: z.boolean().optional().catch(undefined),
           competitors: z.array(competitor).length(2),
           status: z.object({ type: z.object({ state, detail: z.string().optional(), shortDetail: z.string().optional() }) }),
         }),
@@ -188,6 +189,7 @@ const event = z.object({
   competitions: z
     .array(
       z.object({
+        neutralSite: z.boolean().optional().catch(undefined),
         competitors: z.array(competitor).length(2),
         status: z.object({
           displayClock: z.string().optional(),
