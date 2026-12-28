@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { AwardMarket, TeamMetric } from "../../shared/ids.ts";
+import { isPlaceholderName, type AwardMarket, type TeamMetric } from "../../shared/ids.ts";
 import { teamFromName } from "../../shared/teams.ts";
 import { SourceError, type Http } from "../lib/http.ts";
 import { otherSeason } from "./odds.ts";
@@ -74,8 +74,6 @@ function seasonOf(e: Event): number | null {
   return end.getUTCMonth() >= 5 ? end.getUTCFullYear() : end.getUTCFullYear() - 1;
 }
 
-const PLACEHOLDER = /^(other|(player|coach|team) [a-z]{1,2})$/i;
-
 /** The yes probability of one market, or null when it has no usable price. */
 function yesPrice(m: Market): number | null {
   const listed = (() => {
@@ -145,7 +143,7 @@ export const polymarket = defineAdapter({
       checkPriceFields(e);
       for (const m of e.markets ?? []) {
         const name = m.groupItemTitle?.trim();
-        if (!name || PLACEHOLDER.test(name)) continue;
+        if (!name || isPlaceholderName(name)) continue;
         const prob = yesPrice(m);
         if (prob === null) continue;
         if (isAward) {

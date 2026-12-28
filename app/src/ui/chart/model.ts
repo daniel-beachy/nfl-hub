@@ -112,6 +112,20 @@ export function lastValue(values: Values, i0: number, i1: number): Point | null 
   return null;
 }
 
+/**
+ * Lines in the order of the source's board on its newest date in the range, then those no longer
+ * on it, by their last value: a price from months ago does not outrank today's. Lines without a
+ * value in the range are left out.
+ */
+export function rankByLatest<T extends { values: Values }>(rows: readonly T[], i0: number, i1: number): { row: T; last: Point }[] {
+  const ranked = rows.flatMap((row) => {
+    const last = lastValue(row.values, i0, i1);
+    return last ? [{ row, last }] : [];
+  });
+  const newest = Math.max(...ranked.map((r) => r.last[0]));
+  return ranked.sort((a, b) => Number(b.last[0] === newest) - Number(a.last[0] === newest) || b.last[1] - a.last[1]);
+}
+
 /** Days a source may lag the chart's latest date before its tab says "stale since" (plan 7.4). */
 export const STALE_AFTER_DAYS = 3;
 

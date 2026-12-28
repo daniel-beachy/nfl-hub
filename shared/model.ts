@@ -79,8 +79,10 @@ export const modelSeasonSchema = z.strictObject({
   /** Preseason first, then one point per game day whose games are all final, oldest first. */
   points: z.array(modelPointSchema).min(1),
   /**
-   * The latest point in detail, while the season still has games to play; null once it is over.
-   * `winDist[i]` is the chance of exactly i wins (0 to 17); `games` are the unplayed games with
+   * The latest point in detail, while the schedule has games to play; null once the season
+   * is over (and between the last regular week and the wild card schedule).
+   * `winDist[i]` is the chance of exactly i wins (0 to 17); `games` are the unplayed games, playoff
+   * matchups included once they are scheduled, with
    * the home team's chance from the latest ratings.
    */
   current: z

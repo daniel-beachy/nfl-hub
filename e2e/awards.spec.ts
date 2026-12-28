@@ -35,6 +35,25 @@ test("every award chart renders for 2026 and a source switch keeps the isolated 
   await expect(mvp.getByRole("button", { name: new RegExp(`^${name}`) })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("isolating someone the next source does not list leaves that source's chart whole, and he is still isolated on the way back (B9)", async ({ page }) => {
+  await page.goto("./#/season/awards?season=2026");
+  const coach = page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: /^Coach of the Year/ }) });
+  await coach.getByRole("tab", { name: "Bovada" }).click();
+  const chip = coach.getByRole("button", { name: /^Kyle Shanahan/ });
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  const lines = coach.locator("svg g[data-line]");
+  const strengths = () => lines.evaluateAll((gs) => gs.map((g) => Number(getComputedStyle(g).opacity) * Number(g.getAttribute("opacity") ?? 1)));
+  await expect.poll(async () => Math.min(...(await strengths()))).toBeLessThan(0.5);
+  await coach.getByRole("tab", { name: "DraftKings" }).click();
+  await expect(chip).toHaveCount(0);
+  await expect.poll(async () => Math.min(...(await strengths()))).toBeGreaterThan(0.5);
+  await expect(coach.getByRole("button", { name: "Show all" })).toHaveCount(0);
+  await expect(coach.locator("[aria-pressed=true]").filter({ hasText: /%/ })).toHaveCount(0);
+  await coach.getByRole("tab", { name: "Bovada" }).click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+});
+
 test("seasons without award odds have no Awards view", async ({ page }) => {
   await page.goto("./#/season?season=2022");
   await expect(page.getByRole("heading", { level: 2, name: /^Win the Super Bowl/ })).toBeVisible();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SERIES_SOURCE_IDS } from "../../../../shared/ids.ts";
-import { chooseSource, hasData, lastValue, nearestIndex, rangeIndexes, segments, SOURCE_INFO, SOURCE_ORDER, sourcesWithData, spreadLabels, staleSince } from "./model.ts";
+import { chooseSource, hasData, lastValue, nearestIndex, rangeIndexes, rankByLatest, segments, SOURCE_INFO, SOURCE_ORDER, sourcesWithData, spreadLabels, staleSince } from "./model.ts";
 
 describe("source tabs", () => {
   const bySource = {
@@ -74,5 +74,21 @@ describe("axis helpers", () => {
     for (let i = 1; i < sorted.length; i++) expect(sorted[i]! - sorted[i - 1]!).toBeGreaterThanOrEqual(12);
     expect(Math.max(...ys)).toBeLessThanOrEqual(100);
     expect(ys[3]).toBe(100);
+  });
+});
+
+describe("rankByLatest", () => {
+  it("puts the source's newest board first, whatever old prices were", () => {
+    const rows = [
+      { name: "long gone", values: [0.5, null, null, null] },
+      { name: "leader", values: [0.1, 0.2, 0.4, null] },
+      { name: "second", values: [null, null, 0.3, null] },
+      { name: "never", values: [null, null, null, null] },
+      { name: "gone too", values: [null, 0.6, null, null] },
+    ];
+    // The source itself stops a day before the axis does.
+    expect(rankByLatest(rows, 0, 3).map((r) => r.row.name)).toEqual(["leader", "second", "gone too", "long gone"]);
+    expect(rankByLatest(rows, 0, 0).map((r) => r.row.name)).toEqual(["long gone", "leader"]);
+    expect(rankByLatest([], 0, 3)).toEqual([]);
   });
 });

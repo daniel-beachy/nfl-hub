@@ -153,6 +153,25 @@ describe("buildSeason", () => {
     expect(wr.reg!.metrics.snapShare).toBeCloseTo(32 / 62, 3);
     expect(withAll.players.find((p) => p.id === QB)!.reg!.metrics).toMatchObject({ playActionRate: 1, epaPerPlayAction: 0.5 }); // rates count only the plays FTN charted (one here)
   });
+  it("shares are over every game he played, also one with snaps and no statistic (B10)", () => {
+    // KC throws 10 passes in each of two games. WR gets 5 of them in the first; in the second he plays 40 snaps without a target.
+    const OTHER = "00-0000008";
+    const throws = (game_id: string, week: number, own: number) => Array.from({ length: 10 }, (_, i) => play({ game_id, week, play_id: week * 100 + i, receiver_id: i < own ? WR : OTHER, air_yards: 10 }));
+    const o = buildSeason(base({
+      pbp: [...throws("2025_01_BUF_KC", 1, 5), ...throws("2025_02_KC_DEN", 2, 0)],
+      stats: [stat(QB, 1, { position_group: "QB", attempts: 10 }), stat(QB, 2, { position_group: "QB", attempts: 10 }), stat(WR, 1, { targets: 5, receptions: 5, receiving_yards: 40 })],
+      snaps: [
+        { game_id: "2025_01_BUF_KC", game_type: "REG", gsis_id: WR, team: "KC", offense_snaps: 40 },
+        { game_id: "2025_02_KC_DEN", game_type: "REG", gsis_id: WR, team: "KC", offense_snaps: 40 },
+      ],
+    }));
+    const wr = o.players.find((p) => p.id === WR)!;
+    expect(wr.reg!.metrics).toMatchObject({ games: 2, targetShare: 0.25, airYardsShare: 0.25 });
+    expect(wr.reg!.metrics.wopr).toBeCloseTo(1.5 * 0.25 + 0.7 * 0.25, 3);
+    expect(o.teams.find((t) => t.team === "KC")!.reg!.players.find((p) => p.id === WR)!.metrics).toMatchObject({ games: 2, targetShare: 0.25 });
+    // Week by week he keeps the share of the week he was thrown to.
+    expect(wr.weeks[0]!.metrics.targetShare).toBe(0.5);
+  });
   it("credits a target to the league's id, not to the one worked out from a shared short name (QA-M3-1)", () => {
     // Two D.Johnsons on one team: receiver_id says TRADED for both men's targets.
     const fixed = buildSeason(base({ pbp: [...pbp, play({ play_id: 11, receiver_id: TRADED, receiver_player_id: RB }), run({ play_id: 12, rusher_id: TRADED, rusher_player_id: RB })] }));

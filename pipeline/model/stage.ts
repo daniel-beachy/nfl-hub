@@ -8,7 +8,7 @@ import { createHttp } from "../lib/http.ts";
 import { DATASETS } from "../nflverse/datasets.ts";
 import { loadDataset } from "../nflverse/stage.ts";
 import { ELO_PARAMS, type EloParams } from "./elo.ts";
-import { asOf, forecast, mulberry32, type Forecast } from "./forecast.ts";
+import { asOf, forecast, mulberry32, scheduledPlayoffs, type Forecast } from "./forecast.ts";
 import { MAX_GAMES, Standings } from "./standings.ts";
 import { GAME_COLUMNS, toModelGames } from "./games.ts";
 import { isPlayed, teamIndex, type ModelGame } from "./types.ts";
@@ -154,12 +154,14 @@ export function buildSeason(o: SeasonInput): ModelSeason | null {
     return { ...p, gamesPlayed: f.gamesPlayed, gamesLeft: f.gamesLeft, teams: teamsOf(f) };
   });
   const latest = last as Forecast | null;
+  // Only here, not in the points: a playoff game already on the schedule today is known today.
+  const upcoming = latest ? [...latest.games, ...scheduledPlayoffs(o.games, o.season, lastDate, latest, params)] : [];
   const current =
-    latest && latest.games.length > 0
+    latest && upcoming.length > 0
       ? {
           date: lastDate,
           winDist: Object.fromEntries(TEAM_IDS.map((id) => [id, latest.teams[id].winDist.map((n) => round(n, 4))])) as Record<TeamId, number[]>,
-          games: latest.games.map((g) => ({ id: g.id, week: g.week, date: g.date, home: g.home, away: g.away, homeWinProb: round(g.homeWinProb, 4) })),
+          games: upcoming.map((g) => ({ id: g.id, week: g.week, date: g.date, home: g.home, away: g.away, homeWinProb: round(g.homeWinProb, 4) })),
         }
       : null;
   return modelSeasonSchema.parse({

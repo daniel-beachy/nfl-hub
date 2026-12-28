@@ -648,10 +648,10 @@ export function buildSeason(inp: SeasonInputs): SeasonOutput {
   }
 
   // Shares and snaps over a set of a player's games.
-  const sharesFor = (games: Row[]): ShareAcc => {
+  const sharesFor = (games: Iterable<string>): ShareAcc => {
     const s = { teamTgt: 0, teamAir: 0, teamRuns: 0 };
-    for (const r of games) {
-      const g = gameTeam.get(`${String(r.game_id)}|${String(r.team)}`);
+    for (const key of games) {
+      const g = gameTeam.get(key);
       if (!g) continue;
       s.teamTgt += g.teamTgt;
       s.teamAir += g.teamAir;
@@ -659,12 +659,13 @@ export function buildSeason(inp: SeasonInputs): SeasonOutput {
     }
     return s;
   };
-  /** Games with a box score row or an offensive snap (one with snaps and no statistic counts too), for one team or all of them. */
-  const playedGames = (id: string, type: SeasonType, statGames: Row[], team?: string): Set<string> => {
-    const all = new Set(statGames.map((r) => String(r.game_id)));
-    for (const [tm, set] of snapGamesOf.get(`${id}|${type}`) ?? []) if (team === undefined || tm === team) for (const g of set) all.add(g);
-    return all;
+  /** Games with a box score row or an offensive snap (one with snaps and no statistic counts too), each with the team he played it for, as "game|team"; for one team or all of them. */
+  const playedFor = (id: string, type: SeasonType, statGames: Row[], team?: string): Set<string> => {
+    const all = new Map(statGames.map((r) => [String(r.game_id), String(r.team)]));
+    for (const [tm, set] of snapGamesOf.get(`${id}|${type}`) ?? []) if (team === undefined || tm === team) for (const g of set) if (!all.has(g)) all.set(g, tm);
+    return new Set([...all].map(([g, tm]) => `${g}|${tm}`));
   };
+  const playedGames = (id: string, type: SeasonType, statGames: Row[], team?: string): Set<string> => new Set([...playedFor(id, type, statGames, team)].map((k) => k.split("|")[0]!));
   const gamesPlayed = (id: string, type: SeasonType, statGames: Row[], team?: string) => playedGames(id, type, statGames, team).size;
   const snapsFor = (id: string, games: Iterable<string>): SnapAcc | undefined => {
     if (!inp.snaps) return undefined;
@@ -711,7 +712,7 @@ export function buildSeason(inp: SeasonInputs): SeasonOutput {
       const pbp = pSeason.get(`${id}|${type}`);
       const ngsV = ngs.get(`${id}|${type}`);
       const pfrV = type === "reg" ? pfr.get(id) : undefined;
-      const metrics = computeMetrics({ box, pbp, shares: sharesFor(games), snaps: snapsFor(id, playedGames(id, type, games)), ngs: ngsV, pfr: pfrV, ftn: ftnOn, gamesPlayed: gamesPlayed(id, type, games) });
+      const metrics = computeMetrics({ box, pbp, shares: sharesFor(playedFor(id, type, games)), snaps: snapsFor(id, playedGames(id, type, games)), ngs: ngsV, pfr: pfrV, ftn: ftnOn, gamesPlayed: gamesPlayed(id, type, games) });
       const teams = teamsOf.get(`${id}|${type}`)!;
       const q = QUALIFY[m.positionGroup];
       records.set(`${id}|${type}`, {
@@ -788,7 +789,7 @@ export function buildSeason(inp: SeasonInputs): SeasonOutput {
       const game = String(r.game_id);
       const box = newBox();
       addBox(box, r);
-      const all = computeMetrics({ box, pbp: pGame.get(`${game}|${id}`), shares: sharesFor([r]), snaps: snapsFor(id, [game]), ftn: false });
+      const all = computeMetrics({ box, pbp: pGame.get(`${game}|${id}`), shares: sharesFor([`${game}|${String(r.team)}`]), snaps: snapsFor(id, [game]), ftn: false });
       const metrics: MetricValues = {};
       for (const k of WEEKLY_METRIC_IDS) if (all[k] !== undefined) metrics[k] = all[k];
       weeks.push({ week: n0(r.week), seasonType: st(r.season_type), gameId: game, team, opponent: opp, metrics });
@@ -822,7 +823,7 @@ export function buildSeason(inp: SeasonInputs): SeasonOutput {
         const box = boxTeam.get(`${id}|${type}|${team}`);
         if (!box) return [];
         const games = (gamesOf.get(id) ?? []).filter((r) => st(r.season_type) === type && r.team === team);
-        const metrics = computeMetrics({ box, pbp: pTeam.get(`${id}|${type}|${team}`), shares: sharesFor(games), snaps: snapsFor(id, playedGames(id, type, games, team)), ftn: false, gamesPlayed: gamesPlayed(id, type, games, team) });
+        const metrics = computeMetrics({ box, pbp: pTeam.get(`${id}|${type}|${team}`), shares: sharesFor(playedFor(id, type, games, team)), snaps: snapsFor(id, playedGames(id, type, games, team)), ftn: false, gamesPlayed: gamesPlayed(id, type, games, team) });
         return [{ id, name: m.name, positionGroup: m.positionGroup, headshot: m.headshot, metrics }];
       });
       players.sort((a, b) => POSITION_GROUPS.indexOf(a.positionGroup) - POSITION_GROUPS.indexOf(b.positionGroup) || (b.metrics.epaTotal ?? -1e9) - (a.metrics.epaTotal ?? -1e9) || a.id.localeCompare(b.id));

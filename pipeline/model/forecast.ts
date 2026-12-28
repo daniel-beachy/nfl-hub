@@ -64,6 +64,20 @@ export function asOf(games: readonly ModelGame[], date: string): ModelGame[] {
     .map((g) => (g.date < date ? g : { ...g, homeScore: null, awayScore: null }));
 }
 
+/**
+ * The playoff games on `season`'s schedule that a forecast dated `date` has not counted, with the
+ * home team's chance from that forecast's ratings. `asOf` drops them, since on an earlier date
+ * nobody knew who would play; for the latest forecast of the run they are known. Pure.
+ */
+export function scheduledPlayoffs(games: readonly ModelGame[], season: number, date: string, latest: Forecast, p: EloParams = ELO_PARAMS): GameForecast[] {
+  return games
+    .filter((g) => g.season === season && g.type !== "REG" && g.date >= date)
+    .map((g) => ({
+      id: g.id, week: g.week, type: g.type, date: g.date, home: g.home, away: g.away,
+      homeWinProb: winProb(homeDiff(latest.teams[g.home].rating, latest.teams[g.away].rating, g.neutral, p)),
+    }));
+}
+
 /** Margin spread around the expected margin, and rating points per point of margin. */
 const MARGIN_SD = 13.5;
 const ELO_PER_POINT = 25;

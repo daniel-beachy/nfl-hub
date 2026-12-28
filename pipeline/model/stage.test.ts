@@ -81,6 +81,36 @@ describe("buildSeason", () => {
     for (const p of early.points) expect(later.points.find((q) => q.date === p.date)).toEqual(p);
   });
 
+  // B6: the 2023 playoffs, from the morning after the last regular Sunday to the Super Bowl.
+  const scheduled = (date: string, through: string): ModelGame[] =>
+    all.filter((g) => g.season <= 2023 && g.date <= through).map((g) => (g.date < date ? g : { ...g, homeScore: null, awayScore: null }));
+
+  it("after the last regular week, lists the scheduled wild card games with odds, and no point sees them", () => {
+    const games = scheduled("2024-01-08", "2024-01-15");
+    const f = buildSeason({ games, season: 2023, sims, gamesUpdatedAt: "x", now })!;
+    const wildCard = games.filter((g) => g.season === 2023 && g.type === "WC");
+    expect(f.current!.date).toBe("2024-01-08");
+    expect(f.current!.games.map((g) => g.id)).toEqual(wildCard.map((g) => g.id));
+    expect(f.current!.games).toHaveLength(6);
+    for (const g of f.current!.games) expect(g.homeWinProb).toBeGreaterThan(0.2);
+    // Every point is what it was without them.
+    const without = buildSeason({ games: games.filter((g) => g.type === "REG" || g.season < 2023), season: 2023, sims, gamesUpdatedAt: "x", now })!;
+    expect(without.current).toBeNull();
+    expect(f.points).toEqual(without.points);
+  });
+
+  it("during the playoffs lists the games still to come, and a neutral Super Bowl without home advantage", () => {
+    // Saturday's two wild card games are final; the other four are to come.
+    const mid = buildSeason({ games: scheduled("2024-01-14", "2024-01-15"), season: 2023, sims, gamesUpdatedAt: "x", now })!;
+    expect(mid.points.at(-1)!.date).toBe("2024-01-14");
+    expect(mid.current!.games).toHaveLength(4);
+    const sb = buildSeason({ games: scheduled("2024-02-11", "2024-02-11"), season: 2023, sims, gamesUpdatedAt: "x", now })!;
+    const g = sb.current!.games[0]!;
+    const rating = sb.points.at(-1)!.teams;
+    expect(sb.current!.games).toHaveLength(1);
+    expect(g.homeWinProb > 0.5).toBe(rating[g.home].rating > rating[g.away].rating);
+  });
+
   it("a finished season has no current block and ends with a champion", () => {
     const f = buildSeason({ games: all.filter((g) => g.season <= 2022), season: 2022, sims, gamesUpdatedAt: "x", now })!;
     expect(f.current).toBeNull();

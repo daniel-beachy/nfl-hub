@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
 import {
-  AWARD_MARKETS, MARKET_SOURCE_IDS, seasonForDate, SOURCE_IDS, TEAM_METRICS,
+  AWARD_MARKETS, isPlaceholderName, MARKET_SOURCE_IDS, seasonForDate, SOURCE_IDS, TEAM_METRICS,
   type AwardMarket, type SeriesSourceId, type SourceId, type TeamMetric,
 } from "../shared/ids.ts";
 import { modelSeasonSchema, type ModelPoint, type ModelSeason } from "../shared/model.ts";
@@ -114,6 +114,7 @@ function awardDay(snapshot: Snapshot | undefined, source: SeriesSourceId, market
     const all = new Map<string, { c: Candidate; probs: number[] }>();
     for (const id of MARKETS) {
       for (const c of snapshot.sources[id]?.awards[market] ?? []) {
+        if (isPlaceholderName(c.name)) continue;
         const k = candidateKey(c);
         const e = all.get(k) ?? { c, probs: [] };
         e.probs.push(c.prob);
@@ -125,7 +126,7 @@ function awardDay(snapshot: Snapshot | undefined, source: SeriesSourceId, market
     for (const [k, e] of all) if (e.probs.length >= 2) day.set(k, { c: e.c, prob: roundFor("award")(median(e.probs)) });
     return day.size ? day : null;
   }
-  const list = snapshot.sources[source as SourceId]?.awards[market];
+  const list = snapshot.sources[source as SourceId]?.awards[market]?.filter((c) => !isPlaceholderName(c.name));
   if (!list?.length) return null;
   return new Map(list.map((c) => [candidateKey(c), { c, prob: c.prob }]));
 }
@@ -210,8 +211,9 @@ function buildSeries(
         const c = latest! as Candidate;
         return { playerId: c.playerId, name: c.name, team, values };
       });
-      // Current board first (value on the last date), then those who dropped off, by their last value.
-      const rank = (v: (number | null)[]) => [v.at(-1) ?? -1, v.findLast((x) => x !== null) ?? 0] as const;
+      // The source's current board first (its value on its own last date), then those who dropped off, by their last value.
+      const newest = days.findLastIndex((d) => d !== null);
+      const rank = (v: (number | null)[]) => [v[newest] ?? -1, v.findLast((x) => x !== null) ?? 0] as const;
       candidates.sort((a, b) => {
         const [ra, rb] = [rank(a.values), rank(b.values)];
         return rb[0] - ra[0] || rb[1] - ra[1] || a.name.localeCompare(b.name);
