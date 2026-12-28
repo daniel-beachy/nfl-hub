@@ -49,6 +49,7 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-28 01:06 UTC | lock | S2
 2026-12-28 01:17 UTC | done | S2 | Report only: docs/qa/2026-12-28-M1.md, 18 findings: 1 blocker (week 15's odds were captured three minutes before the Monday game, so every source but the Hub Model leaves it out), 10 majors, 6 minor, 1 polish. Today's odds, seeds and records since 2020, leaders and awards agree with ESPN and the markets; all 4,734 imported values equal the old tracker's. Not checked: most of Bovada's own page (feed empty), Safari, Firefox, real phones. Subagents: 2 Opus
 2026-12-28 01:17 UTC | lock | S4
+2026-12-28 01:55 UTC | done | S4 | Live, workflow green. The blocker, all ten majors and the minors of docs/qa/2026-12-28-M1.md are fixed, except that a tie at tenth place among the stat leaders is still cut. Week 15 is now taken after its Monday game; the buttons under a chart hold the newest numbers and say of which day; the bookmakers' margin no longer comes back when they drop eliminated teams. The page fixes have browser tests that fail on the old code. One push had red checks: the standings were too wide in another system font; fixed in the next push and tried with seven font settings. Looked at 1440, 1280, 1024 and 375 px, mostly dark, some light. Next is S3, which must be done by a run that wrote none of L1 to L5; this one stopped to leave it a fresh start. Not tried on a real phone, Safari or Firefox. Subagents: none
 
 ## For the owner
 
@@ -75,3 +76,7 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 - 2026-12-28, L4: the home team keeps its color and the away team changes. A team whose second color is white goes white on dark and grey on light. How far apart is enough is `MIN_APART` in `shared/colors.ts`.
 - 2026-12-28, L5: "a few lines" is five and the favorite. To change it, edit `LEADERS` in `app/src/ui/chart/model.ts`.
 - 2026-12-28, S2 and S3 are left for the next run: this one wrote L1 to L5 and S1, which they check.
+- 2026-12-28, S4: the buttons under a Season chart show today's numbers even when the chart is weekly and ends at the last finished week, because they were up to 33 points old by Sunday night. To go back to the chart's own last point, fill `newest` from `teamLines` in `app/src/ui/chart/TeamMetricChart.tsx`.
+- 2026-12-28, S4: DraftKings' and Bovada's odds are scaled to 100% also when they have dropped teams, if all of those are out of it. That changes their lines since late November and the consensus a little. The captured files are untouched; to undo it, make `readable` in `pipeline/compile.ts` skip its group step.
+- 2026-12-28, S4: Bovada's projected wins now start in week 10. The earlier ones, from the old tracker, were a different number (one betting line, up to three wins too low). To bring them back, remove the `snapshot.imported` line in the same function.
+- 2026-12-28, S4: a push shortly after midnight UTC makes that day's odds capture run early, before the evening's game. The weekly charts now allow for it; in the daily charts that day's point is still from before the game.
