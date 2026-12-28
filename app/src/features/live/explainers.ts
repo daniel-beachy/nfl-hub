@@ -64,9 +64,12 @@ export function explain(id: StatId, view: GameView | null, a: Analysis | null): 
       };
     }
     case "success": {
-      const yes = rows.find((r) => r.success === true && (r.gain ?? 99) <= 4);
-      const no = rows.find((r) => r.success === false && (r.gain ?? 0) >= 4);
-      const parts = [yes && `${when(yes)}, “${short(yes.play.text, 70)}” gained only ${yes.gain} yards but was a success (${signed(yes.epa!)} EPA)`, no && `${when(no)}, “${short(no.play.text, 70)}” gained ${no.gain} and was not (${signed(no.epa!)})`].filter(Boolean);
+      // A flag can make a sack a success: that teaches nothing about short gains.
+      const plain = rows.filter((r) => r.gain !== null && !r.play.penalty && !/\bpenalty\b/i.test(r.play.text));
+      const small = plain.filter((r) => r.success === true && r.gain! >= 1 && r.gain! <= 4);
+      const yes = small.find((r) => r.gain! > 1) ?? small[0];
+      const no = plain.find((r) => r.success === false && r.gain! >= 4);
+      const parts = [yes && `${when(yes)}, “${short(yes.play.text, 70)}” gained only ${yes.gain} ${yes.gain === 1 ? "yard" : "yards"} but was a success (${signed(yes.epa!)} EPA)`, no && `${when(no)}, “${short(no.play.text, 70)}” gained ${no.gain} and was not (${signed(no.epa!)})`].filter(Boolean);
       return {
         title: "Success rate",
         what: "The share of an offense's plays that left it better off than before the snap. It rewards staying on schedule, and one long play cannot inflate it the way it inflates yards per play.",

@@ -4,7 +4,7 @@ import { matchable, matchOfficial, readRow, type OfficialGame, type OfficialPlay
 import { teamFromGamebook, type TeamId } from "../../../../shared/teams.ts";
 import type { BoxPlayerGroup, LivePlay } from "../../lib/espn/game.ts";
 import type { DriveView, GameView } from "../../lib/espn/timeshift.ts";
-import { gainOn, giveaways, ruling } from "./ruling.ts";
+import { gainOn, giveaways, lostSnapAt, ruling } from "./ruling.ts";
 
 // Everything the game page shows beyond ESPN's own numbers, derived from a delayed view
 // (plan 9.3) and nothing else, so it can never be ahead of the viewer. Pure; tested in
@@ -116,9 +116,15 @@ export function elapsedAt(period: number, clock: string, ot = 600): number {
   return 3600 + (period - 5) * ot + Math.max(0, ot - left);
 }
 
+/**
+ * Six points for the offense on a play ESPN calls a score. The points alone don't do: a touchdown
+ * taken back on review can keep them, and now and then the row before already has them.
+ */
 const isTouchdown = (p: LivePlay, prev: LivePlay | undefined, offenseIsHome: boolean) => {
-  const pts = offenseIsHome ? p.homeScore - (prev?.homeScore ?? 0) : p.awayScore - (prev?.awayScore ?? 0);
-  return pts >= 6;
+  if (!p.scoring) return false;
+  const [home, away] = [p.homeScore - (prev?.homeScore ?? 0), p.awayScore - (prev?.awayScore ?? 0)];
+  if (home === 0 && away === 0) return p.scoringType === "touchdown" && !/\breturn\b/i.test(p.type);
+  return (offenseIsHome ? home : away) >= 6;
 };
 
 /** ESPN's own third downs ("6-15": converted, tried), from the box score the viewer has. */
@@ -188,17 +194,20 @@ function driveRow(drive: DriveView, rows: readonly PlayRow[], indexOf: ReadonlyM
   const own = drive.plays.map((p) => rows[indexOf.get(p.id)!]!).filter((r) => r.offense === team && r.kind !== "none");
   const moves = own.filter((r) => r.kind !== "kick");
   const spot = (y: number | null) => (y !== null && y >= 0 && y <= 100 ? 100 - y : null);
-  const last = moves.at(-1);
+  const scored = (r: PlayRow) => isTouchdown(r.play, rows[indexOf.get(r.play.id)! - 1]?.play, team === home);
+  // The drive ends with its touchdown: a flag on the try comes after it, at the 15.
+  const last = moves.find(scored) ?? moves.at(-1);
   // A drive that is only a kick (a field goal after a turnover) starts and ends where it was kicked.
   const from = spot((moves[0] ?? own[0])?.play.start.yardsToEndzone ?? null);
   let to = from;
   if (last && team) {
     const { start, end } = last.play;
     const began = spot(start.yardsToEndzone);
-    if (isTouchdown(last.play, rows[indexOf.get(last.play.id)! - 1]?.play, team === home)) to = 100;
-    else if (end.team === team && end.yardsToEndzone !== null && end.yardsToEndzone > 0) to = spot(end.yardsToEndzone);
+    if (scored(last)) to = 100;
+    // After an interception ESPN names the offense at the spot of the catch.
+    else if (end.team === team && !last.giveaways.includes(team) && end.yardsToEndzone !== null && end.yardsToEndzone > 0) to = spot(end.yardsToEndzone);
     // The ball was lost, or a half ended: as far as the play itself went.
-    else to = began === null ? null : Math.min(100, Math.max(0, began + (last.gain ?? 0)));
+    else to = spot(lostSnapAt(last.play)) ?? (began === null ? null : Math.min(100, Math.max(0, began + (last.gain ?? 0))));
   }
   return { drive, from, to, snaps: own.filter((r) => r.gain !== null).length };
 }
@@ -313,31 +322,31 @@ export interface PlayerEpa {
   carryEpa: number;
 }
 
-/** "Brock Purdy" -> ["B.Purdy"]; "Marvin Harrison Jr." -> ["M.Harrison Jr.", "M.Harrison"]. */
-export function shortNames(displayName: string): string[] {
-  const parts = displayName.trim().split(/\s+/);
-  if (parts.length < 2) return [displayName];
-  const full = `${parts[0]![0]}.${parts.slice(1).join(" ")}`;
-  const bare = full.replace(/\s+(Jr\.?|Sr\.?|II|III|IV|V)$/, "");
-  return bare === full ? [full] : [full, bare];
+const withoutSuffix = (name: string) => name.replace(/\s+(Jr\.?|Sr\.?|II|III|IV|V)$/i, "").trim();
+/** "Marvin Harrison Jr." -> { first: "Marvin", last: "Harrison" }. */
+function nameParts(displayName: string): { first: string; last: string } | null {
+  const [first, ...rest] = displayName.trim().split(/\s+/);
+  return first && rest.length ? { first, last: withoutSuffix(rest.join(" ")) } : null;
 }
+const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Where a player's name first appears in `text` as a whole name, or -1. */
-function find(text: string, names: readonly string[]): number {
-  for (const name of names) {
-    let at = text.indexOf(name);
-    while (at !== -1) {
-      const before = at === 0 ? " " : text[at - 1]!;
-      const after = text[at + name.length] ?? " ";
-      if (!/[A-Za-z.]/.test(before) && !/[A-Za-z]/.test(after)) return at;
-      at = text.indexOf(name, at + 1);
-    }
+/**
+ * Where a player first appears in the league's text, or -1: "B.Robinson", or with more letters
+ * where two men would be the same, "Bi.Robinson". `anyFirst` takes any letters before the dot, for a man the
+ * box score calls something else ("Bam Knight" is "Z.Knight"). `before` is what must stand in front.
+ */
+export function findPlayer(text: string, displayName: string, { anyFirst = false, before = "" } = {}): number {
+  const name = nameParts(displayName);
+  if (!name) return -1;
+  for (const m of text.matchAll(new RegExp(`${before}(?<![A-Za-z.])([A-Z][A-Za-z'-]*)\\.\\s?${literal(name.last)}(?![A-Za-z]|-[A-Z])`, "g"))) {
+    if (anyFirst || name.first.toLowerCase().startsWith(m[1]!.toLowerCase())) return m.index;
   }
   return -1;
 }
 
-/** Strips what is not the play itself: formation notes and "X reported in as eligible." */
-const cleanText = (text: string) => text.replace(/\([^)]*\)/g, " ").replace(/[A-Z][\w.'-]* reported in as eligible\.?/g, " ");
+/** Strips what is not the play itself: formation notes, defenders in brackets, "X reported in as eligible." and who got hurt. */
+const cleanText = (text: string) =>
+  text.replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/[A-Z][\w.'-]* reported in as eligible\.?/g, " ").replace(/\b[A-Z]{2,3}-[A-Z][\w'-]*\.[\w.' -]*? was injured during the play\.?/g, " ");
 
 /**
  * Whether nflverse's short name ("K.Murray", "Mi.Wilson", "A.St. Brown") is this box
@@ -346,14 +355,10 @@ const cleanText = (text: string) => text.replace(/\([^)]*\)/g, " ").replace(/[A-
  */
 export function sameName(short: string, displayName: string): boolean {
   const dot = short.indexOf(".");
-  if (dot < 1) return false;
-  const lead = short.slice(0, dot).toLowerCase();
-  const strip = (s: string) => s.replace(/\s+(Jr\.?|Sr\.?|II|III|IV|V)$/i, "").trim().toLowerCase();
-  const last = strip(short.slice(dot + 1));
-  const parts = displayName.trim().split(/\s+/);
-  if (parts.length < 2) return false;
-  return parts[0]!.toLowerCase().startsWith(lead) && strip(parts.slice(1).join(" ")) === last;
+  const name = nameParts(displayName);
+  return dot >= 1 && name !== null && name.first.toLowerCase().startsWith(short.slice(0, dot).toLowerCase()) && sameLast(short, displayName);
 }
+const sameLast = (short: string, displayName: string) => withoutSuffix(short.slice(short.indexOf(".") + 1)).toLowerCase() === nameParts(displayName)?.last.toLowerCase();
 
 export function playerEpa(rows: readonly PlayRow[], groups: readonly BoxPlayerGroup[]): Map<string, PlayerEpa> {
   const out = new Map<string, PlayerEpa>();
@@ -362,12 +367,23 @@ export function playerEpa(rows: readonly PlayRow[], groups: readonly BoxPlayerGr
     if (!p) out.set(id, (p = { dropbacks: 0, dropbackEpa: 0, targets: 0, targetEpa: 0, carries: 0, carryEpa: 0 }));
     return p;
   };
-  const roster = (team: TeamId, group: string) => groups.filter((g) => g.team === team && g.name === group).flatMap((g) => g.players.map((pl) => ({ id: pl.id, name: pl.name, names: shortNames(pl.name) })));
-  /** The box score player nflverse names, when exactly one fits. */
+  const roster = (team: TeamId, group: string) => groups.filter((g) => g.team === team && g.name === group).flatMap((g) => g.players);
+  /** The box score player nflverse names, when exactly one fits: by first letters and last name, or when nobody does by last name alone. */
   const named = (team: TeamId, group: string, short: string | null | undefined) => {
     if (!short) return undefined;
-    const fits = roster(team, group).filter((p) => sameName(short, p.name));
-    return fits.length === 1 ? fits[0] : undefined;
+    const all = roster(team, group);
+    const fits = all.filter((p) => sameName(short, p.name));
+    const found = fits.length ? fits : all.filter((p) => sameLast(short, p.name));
+    return found.length === 1 ? found[0] : undefined;
+  };
+  /** The first of these players in the text. One the text calls by another first name counts only as the first man named at all, and when nobody fits. */
+  const firstIn = (text: string, players: readonly { id: string; name: string }[], before = "") => {
+    const at = (anyFirst: boolean) => players.map((p) => ({ ...p, at: findPlayer(text, p.name, { anyFirst, before }) })).filter((p) => p.at !== -1).sort((a, b) => a.at - b.at);
+    const fits = at(false);
+    if (fits.length) return fits[0];
+    const nobody = text.search(new RegExp(`${before}(?<![A-Za-z.])[A-Z][A-Za-z'-]*\\.\\s?[A-Z]`));
+    const alike = at(true).filter((p) => p.at === nobody);
+    return alike.length === 1 ? alike[0] : undefined;
   };
   for (const r of rows) {
     if (!r.counts || r.epa === null || !r.offense) continue;
@@ -375,25 +391,17 @@ export function playerEpa(rows: readonly PlayRow[], groups: readonly BoxPlayerGr
     // nflverse's own credit when the play has its row (a scramble's runner is the passer), else ESPN's play text.
     const o = r.official;
     if (r.kind === "pass") {
-      const passers = roster(r.offense, "passing")
-        .map((p) => ({ ...p, at: find(text, p.names) }))
-        .filter((p) => p.at !== -1)
-        .sort((a, b) => a.at - b.at);
-      const fromText = passers[0];
+      const fromText = firstIn(text, roster(r.offense, "passing"));
       const passer = named(r.offense, "passing", o?.passer ?? o?.rusher) ?? fromText;
       if (passer) {
         const s = get(passer.id);
         s.dropbacks++;
         s.dropbackEpa += r.epa;
       }
-      let target = o?.receiver ? named(r.offense, "receiving", o.receiver) : undefined;
+      let target: { id: string } | undefined = o?.receiver ? named(r.offense, "receiving", o.receiver) : undefined;
       if (!target && fromText && /\bpass\b/.test(text) && !/\bsacked\b|\bscrambles\b/.test(text)) {
-        const after = text.slice(fromText.at + 1);
-        target = roster(r.offense, "receiving")
-          .filter((p) => p.id !== fromText.id)
-          .map((p) => ({ ...p, at: find(after, p.names) }))
-          .filter((p) => p.at !== -1)
-          .sort((a, b) => a.at - b.at)[0];
+        // "pass short right to G.Kittle", "intended for G.Kittle INTERCEPTED by ...": nobody else in the text is the target.
+        target = firstIn(text.slice(fromText.at + 1), roster(r.offense, "receiving").filter((p) => p.id !== fromText.id), "\\b(?:to|for) ");
       }
       if (target) {
         const s = get(target.id);
@@ -401,12 +409,7 @@ export function playerEpa(rows: readonly PlayRow[], groups: readonly BoxPlayerGr
         s.targetEpa += r.epa;
       }
     } else {
-      const runner =
-        named(r.offense, "rushing", o?.rusher) ??
-        roster(r.offense, "rushing")
-          .map((p) => ({ ...p, at: find(text, p.names) }))
-          .filter((p) => p.at !== -1)
-          .sort((a, b) => a.at - b.at)[0];
+      const runner = named(r.offense, "rushing", o?.rusher) ?? firstIn(text, roster(r.offense, "rushing"));
       if (runner) {
         const s = get(runner.id);
         s.carries++;

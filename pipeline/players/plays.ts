@@ -4,7 +4,7 @@ import {
 } from "../../shared/players.ts";
 import { isTeamId, type TeamId } from "../../shared/teams.ts";
 import type { Row } from "../nflverse/read.ts";
-import { classifyPlay, flag, get, n0, num, receiverOf, receiverScored, roundTo, runGapIndex, rusherOf, sideIndex, st, str } from "./rows.ts";
+import { classifyPlay, flag, get, n0, num, receiverOf, receiverScored, roundTo, runGapIndex, runnerScored, rusherOf, sideIndex, st, str } from "./rows.ts";
 
 // The play lists the fields draw (docs/DATA-CONTRACT.md 10): every throw, target and run of
 // each player and team, and the counts per yard behind a Leaders row. Pure, called by
@@ -50,7 +50,7 @@ function leftOutOf(r: Row): { reason: keyof LeftOut; roles: Role[] } | null {
   return num(r.epa) === null ? { reason: "noEpa", roles } : null;
 }
 
-/** A touchdown after a lateral is one for the passer's list, and only a catch in the receiver's. */
+/** A touchdown after a lateral is one for the passer's list, and only a catch in the receiver's. (After a run it is in no list: `runnerScored`.) */
 const resultOf = (r: Row, role: "throws" | "targets") =>
   flag(r.interception) ? 3 : (role === "throws" ? flag(r.pass_touchdown) : receiverScored(r)) ? 2 : flag(r.complete_pass) ? 1 : 0;
 const clockOf = (r: Row) => {
@@ -90,7 +90,7 @@ function runStrip(plays: readonly Play[]): RunStrip {
     if (flag(row.qb_scramble)) continue;
     const gap = runGapIndex(row);
     if (gap === null) unknown++;
-    else cells[gap]![flag(row.rush_touchdown) ? 1 : 0]!.push(runYards(row));
+    else cells[gap]![runnerScored(row) ? 1 : 0]!.push(runYards(row));
   }
   return { cells: cells.map(([runs, td]) => [yardCounts(runs!), sorted(td!)]), ...(unknown > 0 && { unknown }) };
 }
@@ -155,7 +155,7 @@ export function buildPlays(inp: PlaysInputs): PlaysOutput {
       const scramble = flag(r.qb_scramble);
       return [
         g, n0(r.qtr), clockOf(r), num(r.down), num(r.ydstogo), num(r.yardline_100),
-        runYards(r), runGapIndex(r), flag(r.rush_touchdown) ? 1 : 0, scramble ? 1 : 0, roundTo(n0(r.epa), 2),
+        runYards(r), runGapIndex(r), runnerScored(r) ? 1 : 0, scramble ? 1 : 0, roundTo(n0(r.epa), 2),
         person(scramble ? (r.passer_id as string) : rusherOf(r)!),
       ];
     });

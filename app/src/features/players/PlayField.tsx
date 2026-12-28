@@ -13,7 +13,9 @@ import { Card, Notice, Segmented } from "../../ui/primitives.tsx";
 import { DOWN_LABELS, DOWNS, filtering, NEAR, NEAR_LABELS, NO_FILTERS, passes, readFilters, writeFilters, type Filters } from "./filters.ts";
 import type { FieldKind } from "./headline.ts";
 import { PlayList, SORTS, type ListedPlay, type Sort } from "./PlayList.tsx";
-import { nextWeek, playFrom, weeksOf } from "./season.ts";
+import { runsNote, scramblesLeftOut, targetsNote, type BoxTotals } from "./notes.ts";
+import { nextWeek, playFrom, weeksOf, weeksShown } from "./season.ts";
+import { peopleIn, pickPerson, type Role } from "./team.ts";
 import css from "./Players.module.css";
 
 // A player's plays on the field: which kind (throws, targets, runs), which view, and the
@@ -60,22 +62,11 @@ function runSummary(plays: readonly RunPlay[]): string {
 export interface FieldPlayer {
   id: string;
   name: string;
-  /** His official receiving totals: yards and touchdowns after a lateral are in them and in no target. */
-  box?: { yards: number; touchdowns: number };
+  box?: BoxTotals;
 }
-/** What one man did on a team's plays. In the address as `as`, for a man who both threw and caught. */
-export type Role = "receiver" | "passer" | "runner";
 const ROLES: Record<Role, string> = { receiver: "Receivers", runner: "Runners", passer: "Passers" };
 const MODES: readonly LeagueMode[] = ["off", "share", "epa"];
 
-/** "80 more yards and 1 more touchdown", or null when the targets add up to the box score. */
-function lateralText(box: FieldPlayer["box"], targets: readonly PassPlay[]): string | null {
-  if (!box) return null;
-  const caught = targets.filter((p) => p.result === "complete" || p.result === "touchdown");
-  const say = (d: number, noun: string) => (d === 0 ? null : `${Math.abs(d)} ${d > 0 ? "more" : "fewer"} ${noun}${Math.abs(d) === 1 ? "" : "s"}`);
-  const parts = [say(box.yards - caught.reduce((t, p) => t + p.yards, 0), "yard"), say(box.touchdowns - targets.filter((p) => p.result === "touchdown").length, "touchdown")].filter((x) => x !== null);
-  return parts.length ? parts.join(" and ") : null;
-}
 export interface PlayFieldProps {
   /** One player, or two to compare. */
   players: readonly [FieldPlayer] | readonly [FieldPlayer, FieldPlayer];
@@ -83,9 +74,11 @@ export interface PlayFieldProps {
   type: SeasonType;
   /** What can be shown: with two players, what both have. */
   kinds: readonly FieldKind[];
+  /** Goes up each time a week is picked elsewhere on the page: that ends the playback. */
+  weekPicked?: number;
 }
 
-export function PlayField({ players, season, type, kinds }: PlayFieldProps) {
+export function PlayField({ players, season, type, kinds, weekPicked }: PlayFieldProps) {
   const [a, b] = players;
   const first = useData(`players/${season}/plays/${a.id}.json`, playsFileSchema);
   const second = useData(b ? `players/${season}/plays/${b.id}.json` : null, playsFileSchema);
@@ -121,7 +114,7 @@ export function PlayField({ players, season, type, kinds }: PlayFieldProps) {
   return (
     <FieldCard
       key={`${season}|${type}|${players.map((p) => p.id).join()}`} files={loaded} players={players} note={`${season} ${type === "reg" ? "regular season" : "playoffs"}`} type={type} kinds={drawable}
-      league={league?.state === "ok" ? league.data[type] : null} leagueFailed={league !== null && league.state !== "ok"}
+      league={league?.state === "ok" ? league.data[type] : null} leagueFailed={league !== null && league.state !== "ok"} weekPicked={weekPicked}
     />
   );
 }
@@ -142,6 +135,7 @@ function playsOf(file: PlaysFile, type: SeasonType) {
     throws: (file.throws?.plays ?? []).map((t) => passPlay(file, t)).filter(mine),
     targets: (file.targets?.plays ?? []).map((t) => passPlay(file, t)).filter(mine),
     runs: designed,
+    allRuns: runs,
     scrambles: runs.length - designed.length,
   };
 }
@@ -158,9 +152,10 @@ export interface FieldCardProps {
   leagueFailed?: boolean;
   /** The one file is a team's: its plays name both men, and one man's can be picked out (who={id} in the address). */
   team?: boolean;
+  weekPicked?: number;
 }
 /** The card itself, for whoever has the files. Give it a new key for another season, season type or player. */
-export function FieldCard({ files, players, note, type, kinds, league, leagueFailed = false, team = false }: FieldCardProps) {
+export function FieldCard({ files, players, note, type, kinds, league, leagueFailed = false, team = false, weekPicked = 0 }: FieldCardProps) {
   const [params, setParams] = useAddress();
   const prefs = usePrefs();
   const state = usePlayState();
@@ -199,6 +194,13 @@ export function FieldCard({ files, players, note, type, kinds, league, leagueFai
   const last = weeks.at(-1)?.week ?? null;
   const [through, setThrough] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
+  // A week picked outside the card is in the address already: the playback stops, or it would run on over it.
+  const [picked, setPicked] = useState(weekPicked);
+  if (picked !== weekPicked) {
+    setPicked(weekPicked);
+    setPlaying(false);
+    setThrough(null);
+  }
   const range = useMemo(() => weeks.map((w) => w.week).filter((w) => filters.from === null || w >= filters.from), [weeks, filters.from]);
   const rest = through === last ? null : through;
   if (through !== null && !playing && rest === filters.to) setThrough(null);
@@ -228,21 +230,9 @@ export function FieldCard({ files, players, note, type, kinds, league, leagueFai
   };
 
   // On a team's field: whoever threw, caught or ran in plays of this kind, most plays first.
-  const people = useMemo(() => {
-    if (!team) return [];
-    const by = new Map<string, { id: string; name: string; plays: number; role: Role }>();
-    const add = (p: { id: string; name: string } | null, role: Role) => {
-      if (!p) return;
-      const k = `${role} ${p.id}`;
-      by.set(k, { id: p.id, name: p.name, role, plays: (by.get(k)?.plays ?? 0) + 1 });
-    };
-    if (kind === "runs") sides[0]!.runs.forEach((r) => add(r.runner, "runner"));
-    else sides[0]![kind].forEach((p) => (add(p.receiver, "receiver"), add(p.passer, "passer")));
-    return [...by.values()].sort((a, b) => b.plays - a.plays);
-  }, [team, sides, kind]);
+  const people = useMemo(() => (team ? peopleIn(sides[0]![kind]) : []), [team, sides, kind]);
   // A man who both threw and caught is two choices; without `as` it is the one he has more plays in.
-  const both = people.filter((p) => p.id === params.get("who"));
-  const who = both.find((p) => p.role === params.get("as")) ?? both[0] ?? null;
+  const who = pickPerson(people, params.get("who"), params.get("as"));
   const whoId = who?.id ?? null;
   const role = who?.role ?? null;
   const his = useCallback((p: PassPlay | RunPlay) => whoId === null || ("runner" in p ? p.runner : role === "passer" ? p.passer : p.receiver)?.id === whoId, [whoId, role]);
@@ -273,7 +263,7 @@ export function FieldCard({ files, players, note, type, kinds, league, leagueFai
 
   // The address may name a week without a play of his (a bye, or the other man's game before
   // "Stop comparing"). The boxes say that week, because that is what the field shows.
-  const [fromShown, toShown] = [now.from ?? first, now.to ?? last];
+  const [fromShown, toShown] = weeksShown(now, first, last);
   const options = [...weeks, ...[...new Set([now.from, now.to])].flatMap((w) => (w === null || weeks.some((x) => x.week === w) ? [] : [{ week: w, label: `Week ${w}, no plays` }]))]
     .sort((x, y) => x.week - y.week).map((w) => ({ value: String(w.week), label: w.label }));
 
@@ -289,11 +279,11 @@ export function FieldCard({ files, players, note, type, kinds, league, leagueFai
     return <PassField label={label} plays={s.throws} show={on ? show : undefined} focus={who ? his : null} view={view} onView={comparing ? undefined : setView} {...passScale!} league={passing} leftOut={leftOut} state={state} mode={mode} onMode={setMode} />;
   };
   const summaryOf = (i: number) => (kind === "runs" ? runSummary(shown[i]!.runs) : passSummary(shown[i]![kind], NOUN[kind]));
-  const scrambled = sides.filter((s) => s.scrambles > 0);
-  const laterals = kind === "targets" && !on && !who ? sides.flatMap((s, i) => {
-    const t = lateralText(players[i]!.box, s.targets);
-    return t ? [`${comparing ? `${s.name}'s` : "His"} official receiving total has ${t} than these targets: after a lateral, yards count for whoever took the ball, not for the man the pass was thrown to.`] : [];
-  }) : [];
+  const scrambled = scramblesLeftOut(sides, comparing);
+  const laterals = kind === "throws" || on || who ? [] : sides.flatMap((s, i) => {
+    const whose = comparing ? `${s.name}'s` : "His";
+    return (kind === "targets" ? targetsNote(whose, players[i]!.box, s.targets) : runsNote(whose, players[i]!.box, s.allRuns)) ?? [];
+  });
   const upright = kind !== "throws" || view === "side";
 
   return (
@@ -399,9 +389,9 @@ export function FieldCard({ files, players, note, type, kinds, league, leagueFai
           <PlayList noun={NOUN[kind]} plays={listed} state={state} sort={sort} onSort={(s) => change((p) => (s === "order" ? p.delete("list") : p.set("list", s)))} />
         </>
       )}
-      {kind === "runs" && scrambled.length > 0 && (
+      {kind === "runs" && scrambled !== null && (
         <p className={css.note}>
-          Called runs only. {scrambled.map((s) => `${comparing ? `${s.name}'s ` : ""}${s.scrambles === 1 ? "one scramble is" : `${s.scrambles} scrambles are`}`).join(" and ").replace(/^o/, "O")} left out here{team ? "." : " and counted in the carries above."}
+          Called runs only. {scrambled}{team ? "." : " and counted in the carries above."}
         </p>
       )}
       {laterals.length > 0 && <p className={css.note}>{laterals.join(" ")}</p>}

@@ -1,6 +1,6 @@
 import { scaleLinear } from "d3-scale";
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react";
-import { fitLabel, followed, lastValue, LETTER, segments, shortDate, spreadLabels, type Values } from "./model.ts";
+import { fitLabel, followed, lastValue, LETTER, segments, shortDate, spreadLabels, type Values, tickLabels } from "./model.ts";
 import css from "./TimeSeriesChart.module.css";
 
 // A line chart over the season, drawn in SVG. It knows nothing about sources, teams or
@@ -107,6 +107,9 @@ export function TimeSeriesChart({ label, dates, weeks, lines, range, format, iso
     .sort((a, b) => b.last[1] - a.last[1]);
   const labelYs = spreadLabels(labelled.map((e) => y(e.last[1])), 12, 4, innerH);
 
+  const yTicks = y.ticks(4);
+  const yLabels = tickLabels(yTicks, format);
+
   // Ticks from the latest point backwards, skipping any that would crowd the previous one.
   const xTicks = useMemo(() => {
     const minGap = weeks ? 44 : 58;
@@ -164,11 +167,11 @@ export function TimeSeriesChart({ label, dates, weeks, lines, range, format, iso
       {width > 0 && (
         <svg width={width} height={height} role="img" aria-label={label}>
           <g transform={`translate(${M.left},${M.top})`}>
-            {y.ticks(4).map((t) => (
+            {yTicks.map((t, k) => (
               <g key={t} transform={`translate(0,${y(t)})`}>
                 <line x2={innerW} className={css.grid} />
                 <text x={-8} dy="0.32em" textAnchor="end" className={css.tick}>
-                  {format(t)}
+                  {yLabels[k]}
                 </text>
               </g>
             ))}

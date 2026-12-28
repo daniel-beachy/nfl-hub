@@ -11,8 +11,8 @@ import { useDocumentTitle } from "../live/parts.tsx";
 import { Around } from "./Around.tsx";
 import { Figures } from "./Numbers.tsx";
 import { SeasonSelect, TypeSwitch } from "./parts.tsx";
-import { FieldCard, type Role } from "./PlayField.tsx";
-import { rangesText, TEAM_HEADLINE, weeksThrown, whoGetsTheBall, type BallRow } from "./team.ts";
+import { FieldCard } from "./PlayField.tsx";
+import { peopleOnField, pickPerson, rangesText, TEAM_HEADLINE, weeksThrown, whoGetsTheBall, type BallRow, type Role } from "./team.ts";
 import css from "./Players.module.css";
 
 // One team's season (#/players/team/KC?season=2025&type=post): its passers, runners and
@@ -121,11 +121,13 @@ function Season({ id, team, part, plays, type, fellBack }: { id: TeamId; team: T
   const files = useMemo(() => (plays ? [plays] : []), [plays]);
   const players = useMemo(() => [{ id, name: getTeam(id).name }], [id]);
   const figures = TEAM_HEADLINE.flatMap((m) => (part.metrics[m] === undefined ? [] : [{ id: m, value: part.metrics[m], percentile: null }]));
-  const who = params.get("who");
-  const as = params.get("as");
+  // The same man the field below lights up, found the same way, so the buttons never disagree with it.
+  const runs = params.get("plays") === "runs";
+  const people = useMemo(() => (plays ? peopleOnField(plays, type, runs) : []), [plays, type, runs]);
+  const onField = pickPerson(people, params.get("who"), params.get("as"));
 
   /** Light up one man's plays on the field below, or everyone's again. */
-  const picked = (id: string, role: Role) => who === id && (params.get("plays") ?? "throws") === (role === "runner" ? "runs" : "throws") && (as === null || as === role);
+  const picked = (id: string, role: Role) => onField?.id === id && onField.role === role;
   const pick = (id: string, role: Role) => {
     const off = picked(id, role);
     setParams((p) => {

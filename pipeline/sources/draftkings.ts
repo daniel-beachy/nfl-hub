@@ -125,7 +125,8 @@ export const draftkings = defineAdapter({
         for (const { id, prob } of ranked) {
           const person = data.athletes[id];
           if (!person) continue; // its lookup failed: already reported in failures
-          const teamId = person.team ? idFrom(person.team.$ref, "teams") : undefined;
+          // ESPN's record of a coach holds the last team he played for, not the one he coaches.
+          const teamId = person.team && kind.award !== "coy" ? idFrom(person.team.$ref, "teams") : undefined;
           const team = teamId ? (teamFromEspnId(teamId)?.id ?? null) : null;
           (out.awards[kind.award] ??= []).push({ playerId: null, name: person.displayName, team, prob });
         }

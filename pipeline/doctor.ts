@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { seasonForDate } from "../shared/ids.ts";
-import type { SourceBlock } from "../shared/snapshot.ts";
+import type { Snapshot, SourceBlock } from "../shared/snapshot.ts";
 import { TEAM_IDS } from "../shared/teams.ts";
 import { isMain, parseArgs, REPO_ROOT, writeFileAtomic } from "./lib/files.ts";
 import { createHttp, toSourceError, type Http } from "./lib/http.ts";
@@ -8,6 +8,7 @@ import { DATASET_IDS, DATASETS } from "./nflverse/datasets.ts";
 import { listAssets } from "./nflverse/download.ts";
 import { ADAPTERS, getAdapter } from "./sources/index.ts";
 import { runAdapter } from "./sources/run.ts";
+import { REFERENCE_SOURCES, settleSnapshot } from "./sources/settle.ts";
 import type { SourceAdapter } from "./sources/types.ts";
 
 // Probes every source live and prints one line each (docs/RUNBOOK.md). Read-only: it writes
@@ -38,19 +39,37 @@ export interface NflverseProbe {
   message?: string;
 }
 
-export async function probeSource(adapter: SourceAdapter, http: Http, date: string, saveFailed: boolean): Promise<SourceProbe> {
-  const { block, failedPayload } = await runAdapter(adapter, { season: seasonForDate(date), date, http });
-  if (saveFailed && failedPayload !== null) {
-    writeFileAtomic(join(REPO_ROOT, "tmp/failed-payloads", `${adapter.id}-${date}.json`), failedPayload);
-  }
-  const short = [
-    ...adapter.expects.teams.filter((m) => (block.coverage[m] ?? 0) < TEAM_IDS.length),
-    ...adapter.expects.awards.filter((m) => !block.coverage[m]),
-  ];
-  return {
-    id: adapter.id, tier: adapter.tier, status: block.status, ms: block.durationMs, coverage: block.coverage, short,
-    issues: block.issues.map((i) => ({ kind: i.kind, message: i.message, ...(i.detail !== undefined && { detail: i.detail }) })),
-  };
+/**
+ * Probe `adapters`. Like capture, it checks a gap in one source against the others before it calls the
+ * source partial: `references` are also asked when they are not among `adapters`, but not reported.
+ */
+export async function probeSources(
+  adapters: readonly SourceAdapter[], http: Http, date: string, saveFailed: boolean, references: readonly SourceAdapter[] = [],
+): Promise<SourceProbe[]> {
+  const all = [...adapters, ...references.filter((r) => !adapters.some((a) => a.id === r.id))];
+  const blocks: Snapshot["sources"] = {};
+  await Promise.all(
+    all.map(async (adapter) => {
+      const { block, failedPayload } = await runAdapter(adapter, { season: seasonForDate(date), date, http });
+      blocks[adapter.id] = block;
+      if (saveFailed && failedPayload !== null && adapters.includes(adapter)) {
+        writeFileAtomic(join(REPO_ROOT, "tmp/failed-payloads", `${adapter.id}-${date}.json`), failedPayload);
+      }
+    }),
+  );
+  const settled = settleSnapshot(blocks);
+  return adapters.map((adapter) => {
+    const block = settled[adapter.id]!;
+    const short = [
+      ...adapter.expects.teams.filter((m) => TEAM_IDS.some((t) => block.teams[t]?.[m] === undefined && block.raw[`${m}Settled.${t}`] === undefined)),
+      // A decided award that is gone from the board leaves no issue behind.
+      ...adapter.expects.awards.filter((m) => !block.coverage[m] && block.status !== "ok"),
+    ];
+    return {
+      id: adapter.id, tier: adapter.tier, status: block.status, ms: block.durationMs, coverage: block.coverage, short,
+      issues: block.issues.map((i) => ({ kind: i.kind, message: i.message, ...(i.detail !== undefined && { detail: i.detail }) })),
+    };
+  });
 }
 
 export async function probeNflverse(http: Http, date: string, now = new Date()): Promise<NflverseProbe[]> {
@@ -103,7 +122,7 @@ if (isMain(import.meta.url)) {
   const date = new Date().toISOString().slice(0, 10);
   const http = createHttp();
   const [sources, nflverse] = await Promise.all([
-    Promise.all(adapters.map((a) => probeSource(a, http, date, args["save-failed"] === true))),
+    probeSources(adapters, http, date, args["save-failed"] === true, REFERENCE_SOURCES.map(getAdapter)),
     typeof args.source === "string" ? Promise.resolve([]) : probeNflverse(http, date),
   ]);
   if (args.json) console.log(JSON.stringify({ date, sources, nflverse }, null, 2));

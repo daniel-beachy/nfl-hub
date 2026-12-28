@@ -80,6 +80,9 @@ function newestPbp(m: NflverseManifest | undefined) {
   return m?.files.filter((f) => f.dataset === "pbp").sort((a, b) => (a.season ?? 0) - (b.season ?? 0)).at(-1);
 }
 
+/** A run may start before midnight UTC and get here after it: this many hours into a day, the day before's snapshot is that run's own. */
+export const MIDNIGHT_GRACE_HOURS = 2;
+
 /** Pure. Issue numbers are filled in afterwards by `syncIssues`. */
 export function computeStatus(input: StatusInput): Status {
   const { adapters, snapshots, today, now, jobs = {}, previous, nflverse, model, epTable, official } = input;
@@ -116,10 +119,11 @@ export function computeStatus(input: StatusInput): Status {
     let ok = job === undefined || job === "success";
     let detail = job === undefined ? "not run as a workflow job" : `workflow job ended: ${job}`;
     if (id === "capture") {
-      const fresh = latest?.date === today;
+      const sameRun = job === "success" && now.getUTCHours() < MIDNIGHT_GRACE_HOURS && latest?.date === new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
+      const fresh = latest?.date === today || sameRun;
       ok &&= fresh;
-      const have = fresh ? `a snapshot for ${today} exists` : `no snapshot for ${today}; latest is ${latest?.date ?? "none"}`;
-      detail = ok ? `snapshot for ${today} written` : `${have} (${detail})`;
+      const have = fresh ? `a snapshot for ${latest!.date} exists` : `no snapshot for ${today}; latest is ${latest?.date ?? "none"}`;
+      detail = ok ? `snapshot for ${latest!.date} written` : `${have} (${detail})`;
     }
     const pbp = newestPbp(nflverse);
     let stale = false;

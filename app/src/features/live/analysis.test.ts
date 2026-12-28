@@ -8,7 +8,7 @@ import { normalizeSummary } from "../../lib/espn/game.ts";
 import { summaryAt } from "../../lib/espn/replay.ts";
 import { parseSummary } from "../../lib/espn/schemas.ts";
 import { viewAt } from "../../lib/espn/timeshift.ts";
-import { analyze, elapsedAt, playerEpa, sameName, shortNames, signed } from "./analysis.ts";
+import { analyze, elapsedAt, findPlayer, playerEpa, sameName, signed, type PlayRow } from "./analysis.ts";
 import { explain, type StatId } from "./explainers.ts";
 
 // The game page's numbers, on the real fixture game (SF 46 at DAL 40) with the real
@@ -117,10 +117,41 @@ describe.each(["401772718", "401772795", "401772921", "401873063"])("against the
 });
 
 describe("players", () => {
-  it("makes ESPN's short names from box score names", () => {
-    expect(shortNames("Brock Purdy")).toEqual(["B.Purdy"]);
-    expect(shortNames("Deebo Samuel Sr.")).toEqual(["D.Samuel Sr.", "D.Samuel"]);
-    expect(shortNames("Amon-Ra St. Brown")).toEqual(["A.St. Brown"]);
+  it("finds box score names in the league's short form", () => {
+    expect(findPlayer("(Shotgun) B.Purdy pass to G.Kittle", "Brock Purdy")).toBe(10);
+    expect(findPlayer("D.Samuel Sr. left end", "Deebo Samuel Sr.")).toBe(0);
+    expect(findPlayer("D.Samuel left end", "Deebo Samuel Sr.")).toBe(0);
+    expect(findPlayer("to A.St. Brown for 4", "Amon-Ra St. Brown")).toBe(3);
+    expect(findPlayer("J.Smith-Njigba to SEA 40", "Jonnu Smith")).toBe(-1);
+    // More letters where two men would be the same (Z1-2), and only those of his own name.
+    expect(findPlayer("Bi.Robinson left end", "Bijan Robinson")).toBe(0);
+    expect(findPlayer("Bi.Robinson left end", "Brian Robinson Jr.")).toBe(-1);
+    expect(findPlayer("Jos.Allen pass", "Josh Allen")).toBe(0);
+  });
+
+  // One team's plays and box score, made up in the league's form.
+  const credit = (kind: "pass" | "rush", text: string, players: { passing?: string[]; rushing?: string[]; receiving?: string[] }) => {
+    const row = { play: { text }, kind, offense: "SF", epa: 1, counts: true, official: null } as unknown as PlayRow;
+    const groups = Object.entries(players).map(([name, list]) => ({ team: "SF" as const, name, keys: [], labels: [], players: list.map((n) => ({ id: n, name: n, jersey: null, stats: [] })) }));
+    return Object.fromEntries([...playerEpa([row], groups)].map(([id, e]) => [id, [e.dropbacks, e.targets, e.carries]]));
+  };
+  it("credits men with more than one letter before the dot, the passer's targets too (Z1-2)", () => {
+    const box = { passing: ["Josh Allen"], rushing: ["Bijan Robinson", "Brian Robinson Jr."], receiving: ["Bijan Robinson", "Brian Thomas Jr."] };
+    expect(credit("rush", "(1:02) Bi.Robinson left end to ATL 40 for 4 yards (D.Payne).", box)).toEqual({ "Bijan Robinson": [0, 0, 1] });
+    expect(credit("pass", "(Shotgun) Jos.Allen pass short right to Bri.Thomas to BUF 40 for 8 yards.", box)).toEqual({ "Josh Allen": [1, 0, 0], "Brian Thomas Jr.": [0, 1, 0] });
+  });
+  it("credits a man the box score calls something else, by his last name when nobody else fits (Z1-15)", () => {
+    expect(credit("rush", "Z.Knight up the middle to NYJ 40 for 4 yards (J.Knight).", { rushing: ["Bam Knight", "Drew Lock"] })).toEqual({ "Bam Knight": [0, 0, 1] });
+    const passing = { passing: ["Brock Purdy"] };
+    expect(credit("pass", "B.Purdy pass incomplete deep left to M.Brown.", { ...passing, receiving: ["Hollywood Brown"] })).toEqual({ "Brock Purdy": [1, 0, 0], "Hollywood Brown": [0, 1, 0] });
+    // Two of that last name, or another man named as the target: nobody.
+    expect(credit("pass", "B.Purdy pass incomplete deep left to M.Brown.", { ...passing, receiving: ["Hollywood Brown", "Noah Brown"] })).toEqual({ "Brock Purdy": [1, 0, 0] });
+    expect(credit("pass", "B.Purdy pass deep left intended for T.Hill INTERCEPTED by M.Brown at SF 4.", { ...passing, receiving: ["Hollywood Brown"] })).toEqual({ "Brock Purdy": [1, 0, 0] });
+  });
+  it("does not take a hurt teammate or the man who hurried the throw for the target (Z1-16)", () => {
+    const box = { passing: ["Brock Purdy"], receiving: ["Jake Tonges", "George Kittle", "Leonard Williams"] };
+    expect(credit("pass", "(Shotgun) B.Purdy pass incomplete short right [L.Williams]. SF-J.Tonges was injured during the play.", box)).toEqual({ "Brock Purdy": [1, 0, 0] });
+    expect(credit("pass", "B.Purdy pass short right to G.Kittle to SF 40 for 9 yards. SF-J.Tonges was injured during the play.", box)).toEqual({ "Brock Purdy": [1, 0, 0], "George Kittle": [0, 1, 0] });
   });
 
   it("credits every SF dropback to its only passer, and targets only to receivers", () => {
@@ -191,9 +222,9 @@ describe("official EPA (M2-8)", () => {
     const box = final2025.box.state === "ok" ? final2025.box.box : null;
     const players = playerEpa(o.rows, box!.players);
     const receiving = box!.players.find((g) => g.team === "ARI" && g.name === "receiving")!;
-    // Michael Wilson ("Mi.Wilson" in play text) cannot be found from ESPN's text, but is from nflverse's name.
+    // Michael Wilson is "Mi.Wilson" in ESPN's text and nflverse's names alike (Z1-2).
     const wilson = receiving.players.find((r) => r.name === "Michael Wilson")!;
-    expect(playerEpa(est.rows, box!.players).get(wilson.id)?.targets ?? 0).toBe(0);
+    expect(playerEpa(est.rows, box!.players).get(wilson.id)!.targets).toBe(Number(wilson.stats[receiving.labels.indexOf("TGTS")]));
     expect(players.get(wilson.id)!.targets).toBe(Number(wilson.stats[receiving.labels.indexOf("TGTS")]));
   });
 
@@ -226,7 +257,7 @@ describe("a finished game's win probability with nflverse's numbers (L1)", () =>
 
 // L1: made-up drives. DEN is home; spots are yards from the end zone the offense attacks.
 describe("drives on the field (L1)", () => {
-  type Row = { type: string; text: string; team?: string; from: number; end?: [string, number]; score?: [number, number]; down?: number };
+  type Row = { type: string; text: string; team?: string; from: number; end?: [string, number]; score?: [number, number]; scoring?: boolean; scoringType?: string; down?: number };
   const ID: Record<string, string> = { DEN: "7", LV: "13" };
   function game(drives: { team: string; result: string; plays: Row[] }[]) {
     let n = 0;
@@ -238,7 +269,7 @@ describe("drives on the field (L1)", () => {
           team: { id: ID[d.team] },
           displayResult: d.result,
           plays: d.plays.map((p) => ({
-            id: `p${++n}`, type: { id: "1", text: p.type }, text: p.text, homeScore: p.score?.[0] ?? 0, awayScore: p.score?.[1] ?? 0, period: { number: 1 }, clock: { displayValue: "10:00" }, wallclock: new Date(Date.UTC(2026, 11, 20, 21, 25, n)).toISOString(),
+            id: `p${++n}`, type: { id: "1", text: p.type }, text: p.text, homeScore: p.score?.[0] ?? 0, awayScore: p.score?.[1] ?? 0, period: { number: 1 }, clock: { displayValue: "10:00" }, scoringPlay: p.scoring ?? p.score !== undefined, ...(p.scoringType && { scoringType: { name: p.scoringType } }), wallclock: new Date(Date.UTC(2026, 11, 20, 21, 25, n)).toISOString(),
             start: { down: p.down ?? 1, distance: 10, yardLine: 0, yardsToEndzone: p.from, team: { id: ID[p.team ?? d.team] } },
             end: p.end ? { down: 1, distance: 10, yardLine: 0, yardsToEndzone: p.end[1], team: { id: ID[p.end[0]] } } : undefined,
           })),
@@ -260,6 +291,26 @@ describe("drives on the field (L1)", () => {
     expect(game([{ team: "DEN", result: "Punt", plays: [loss, again, punt] }])).toEqual([[45, 43, 1]]);
   });
 
+  it("a flag on the try is after the touchdown, and a ball lost is lost where the play got to (Z1-3)", () => {
+    const td: Row = { type: "Passing Touchdown", text: "B.Nix pass deep left to C.Sutton for 60 yards, TOUCHDOWN.", from: 60, end: ["DEN", 0], score: [6, 0] };
+    const flag: Row = { type: "Penalty", text: "PENALTY on LV-X.Man, Unsportsmanlike Conduct, 8 yards, enforced at LV 15 - No Play.", from: 15, end: ["DEN", 7], score: [6, 0] };
+    expect(game([{ team: "DEN", result: "Touchdown", plays: [td, flag] }])[0]!.slice(0, 2)).toEqual([40, 100]);
+    // ESPN names the offense at the spot of an interception; and a snap that got away has the defense's return as its yards.
+    const pick: Row = { type: "Pass Interception Return", text: "B.Nix pass deep left intended for C.Sutton INTERCEPTED by J.Chinn at LV 20.", from: 62, end: ["DEN", 20] };
+    expect(game([{ team: "DEN", result: "Interception", plays: [loss, pick] }])).toEqual([[45, 38, 2]]);
+    const snap: Row = { type: "Fumble Recovery (Opponent)", text: "B.Nix FUMBLES (Aborted) at DEN 30, RECOVERED by LV-M.Crosby at DEN 28. M.Crosby to DEN 14 for 14 yards.", from: 57, end: ["LV", 86] };
+    expect(game([{ team: "DEN", result: "Fumble", plays: [snap] }])).toEqual([[43, 28, 1]]);
+  });
+
+  it("a touchdown taken back on review is none, though its row keeps the points (Z1-3)", () => {
+    const back: Row = { type: "Pass Incompletion", text: "B.Nix pass short right to C.Sutton for 6 yards, TOUCHDOWN. The Replay Official reviewed the ruling, and the play was REVERSED. B.Nix pass incomplete short right to C.Sutton.", from: 6, end: ["DEN", 6], score: [6, 0], scoring: false };
+    expect(game([{ team: "DEN", result: "Field Goal", plays: [back] }])).toEqual([[94, 94, 1]]);
+    // And a real one whose points ESPN had put on the row before.
+    const early: Row = { type: "Rush", text: "J.Runner left tackle to LV 23 for no gain.", from: 23, end: ["DEN", 23], score: [7, 0], scoring: false };
+    const real: Row = { type: "Passing Touchdown", text: "B.Nix pass to C.Sutton for 23 yards, TOUCHDOWN.", from: 23, end: ["DEN", 15], score: [7, 0], scoringType: "touchdown" };
+    expect(game([{ team: "DEN", result: "Touchdown", plays: [early, real] }])).toEqual([[77, 100, 2]]);
+  });
+
   it("blocked and missed kicks end the drive where the last play did", () => {
     const run: Row = { type: "Rush", text: "J.Runner up the middle to LV 22 for 3 yards.", from: 25, end: ["DEN", 22] };
     expect(game([{ team: "DEN", result: "Blocked FG", plays: [run, { type: "Blocked Field Goal", text: "W.Lutz 40 yard field goal is BLOCKED (M.Crosby), RECOVERED by LV-T.Koonce at LV 30.", from: 22, end: ["LV", 60], down: 4 }] }])).toEqual([[75, 78, 1]]);
@@ -277,7 +328,7 @@ describe("drives on the field (L1)", () => {
 
   it("a touchdown on a drive's first play reaches the end zone, whatever spot ESPN gives its end; a first play after a score does not", () => {
     const td: Row = { type: "Passing Touchdown", text: "B.Nix pass deep left to C.Sutton for 60 yards, TOUCHDOWN. W.Lutz extra point is GOOD.", from: 60, end: ["DEN", 15], score: [7, 0] };
-    const short: Row = { type: "Rush", text: "J.Runner left guard to DEN 33 for 3 yards.", from: 70, end: ["DEN", 67], score: [7, 0] };
+    const short: Row = { type: "Rush", text: "J.Runner left guard to DEN 33 for 3 yards.", from: 70, end: ["DEN", 67], score: [7, 0], scoring: false };
     expect(game([{ team: "DEN", result: "Touchdown", plays: [td] }, { team: "DEN", result: "End of Half", plays: [short] }])).toEqual([[40, 100, 1], [30, 33, 1]]);
   });
 
@@ -339,6 +390,14 @@ describe("explainers (M2-7)", () => {
       expect(e.title && e.what && e.how && e.good).toBeTruthy();
       if (s !== "playerEpa" && s !== "epaSource") expect(e.example, s).toBeTruthy();
     }
+  });
+  it("the short success is a gain, in good grammar, that no flag made good (Z1-20)", () => {
+    const row = (gain: number, text: string, penalty = false) => ({ ...a.rows.find((r) => r.counts)!, play: { ...view.plays[5]!, text, penalty }, success: true, gain, epa: 0.2 });
+    const example = (...rows: ReturnType<typeof row>[]) => explain("success", view, { ...a, rows }).example;
+    const sack = row(-5, "J.Love sacked at GB 16 for -5 yards. PENALTY on DAL-X.Man, Defensive Holding, 5 yards.", true);
+    expect(example(sack, row(0, "J.Runner for no gain."))).toBeNull();
+    expect(example(sack, row(1, "J.Runner for 1 yard, TOUCHDOWN."))).toContain("gained only 1 yard but");
+    expect(example(row(1, "J.Runner for 1 yard."), row(3, "J.Runner for 3 yards."))).toContain("gained only 3 yards but");
   });
   it("gives no example before there is a game", () => {
     for (const s of stats) expect(explain(s, null, null).example).toBeNull();

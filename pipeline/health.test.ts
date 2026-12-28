@@ -159,6 +159,16 @@ describe("health", () => {
     expect(at({ "espn-fpi": ok, polymarket: ok, bovada: down })).toBe("degraded");
   });
 
+  test("a run that starts just before midnight UTC finds its own snapshot after it (Z1-22)", () => {
+    const history = [snap(1, { "espn-fpi": ok, polymarket: ok, bovada: ok })];
+    const at = (now: string, capture = "success") => computeStatus({ adapters, snapshots: history, today: now.slice(0, 10), now: new Date(now), jobs: { capture } });
+    expect(at("2026-11-02T00:04:00Z")).toMatchObject({ overall: "ok", stages: [{ id: "capture", status: "ok", detail: "snapshot for 2026-11-01 written" }] });
+    // Later in the day, after a failed capture, or a day further on, it is missing.
+    expect(at("2026-11-02T08:04:00Z").overall).toBe("down");
+    expect(at("2026-11-02T00:04:00Z", "failure").overall).toBe("down");
+    expect(at("2026-11-03T00:04:00Z").overall).toBe("down");
+  });
+
   test("no snapshots at all", () => {
     const status = computeStatus({ adapters, snapshots: [], today: day(1), now: new Date(`${day(1)}T09:00:00Z`) });
     expect(status.overall).toBe("down");

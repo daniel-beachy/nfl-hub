@@ -73,6 +73,18 @@ export function cleanName(name: string): string {
 const LEAST_SUM = 0.95;
 
 /**
+ * Whether an award board can say who leads. All candidates together have a chance of 1 or, with
+ * the margin, more; when what is missing is more than the leader has, someone who is not listed
+ * may be ahead of him. ESPN's list of DraftKings' odds lacks men it has no record of (Kyle
+ * Shanahan for coach of the year, Carnell Tate for offensive rookie in 2026), and Polymarket
+ * kept its unnamed slots for them until December.
+ */
+export function wholeBoard(list: readonly { name: string; prob: number }[]): boolean {
+  const probs = list.filter((c) => !isPlaceholderName(c.name)).map((c) => c.prob);
+  return probs.length > 0 && 1 - probs.reduce((s, p) => s + p, 0) <= Math.max(...probs) + 1e-9;
+}
+
+/**
  * A snapshot as the series read it. Snapshots are never rewritten, so what an old one says in
  * another way is put right here, in memory:
  *  - a market group whose missing teams are all out of it (docs/DATA-CONTRACT.md 2.2 step 10) is
@@ -80,7 +92,9 @@ const LEAST_SUM = 0.95;
  *    teams, and without this their margin came back as a step in every line (QA-M1-9);
  *  - Bovada's win totals taken over from the old tracker are left out: they are one line of the
  *    ladder as quoted, ours the median of the whole ladder, up to three wins apart (QA-M1-3);
- *  - candidates are named the same way everywhere (`cleanName`).
+ *  - candidates are named the same way everywhere (`cleanName`);
+ *  - an award board that lacks a favorite is left out (`wholeBoard`);
+ *  - DraftKings' coaches lose their team, the last one each of them played for.
  */
 export function readable(snapshot: Snapshot): Snapshot {
   const sources: Snapshot["sources"] = {};
@@ -104,7 +118,11 @@ export function readable(snapshot: Snapshot): Snapshot {
         }
       }
     }
-    const awards = Object.fromEntries(Object.entries(block.awards).map(([m, list]) => [m, list!.map((c) => ({ ...c, name: cleanName(c.name) }))])) as SourceBlock["awards"];
+    const awards = Object.fromEntries(
+      Object.entries(block.awards)
+        .filter(([, list]) => wholeBoard(list!))
+        .map(([m, list]) => [m, list!.map((c) => ({ ...c, name: cleanName(c.name), team: id === "draftkings" && m === "coy" ? null : c.team }))]),
+    ) as SourceBlock["awards"];
     sources[id] = { ...block, teams, raw, awards };
   }
   return { ...snapshot, sources };

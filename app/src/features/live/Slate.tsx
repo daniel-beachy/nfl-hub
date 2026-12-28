@@ -26,7 +26,7 @@ export function Slate() {
   const replay = useIsReplay();
   const season = slate?.season ?? (slate?.games[0] ? seasonOf(slate.games[0].kickoff) : null);
   const model = useHubModel(season);
-  const label = chosen ? weekLabel(chosen) : slate ? (weekLabel(slate) ?? (slate.week ? `Week ${slate.week}` : null)) : null;
+  const label = chosen ? weekLabel(chosen) : slate ? weekLabel(slate) : null;
   const title = chosen ? `${chosen.season} · ${label}` : label ? `Live · ${label}` : "Live";
   useDocumentTitle(chosen ? `Live · ${chosen.season} ${label}` : "Live");
   const groups = slate ? groupSlate(slate, favoriteTeam) : null;

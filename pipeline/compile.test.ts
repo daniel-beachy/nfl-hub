@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { ModelPoint, ModelSeason } from "../shared/model.ts";
 import type { AwardCandidate, Snapshot, SourceBlock, TeamValues } from "../shared/snapshot.ts";
 import { TEAM_IDS, type TeamId } from "../shared/teams.ts";
-import { candidateKey, cleanName, compileSeason, consensusValue, hubLookup, median, readable, weekPoints } from "./compile.ts";
+import { candidateKey, cleanName, compileSeason, consensusValue, hubLookup, median, readable, weekPoints, wholeBoard } from "./compile.ts";
 
 const now = new Date("2026-11-15T09:00:00Z");
 
@@ -241,27 +241,27 @@ describe("awards", () => {
 
   it("candidates aligned to the axis, consensus only where two markets list the player", () => {
     const snapshots = [
-      snap("2026-11-01", { draftkings: awardBlock([cand("Josh Allen", 0.3, "BUF"), cand("Joe Burrow", 0.2)]), polymarket: awardBlock([cand("josh allen", 0.4)]) }),
-      snap("2026-11-02", { draftkings: awardBlock([cand("Joe Burrow", 0.25)]) }),
+      snap("2026-11-01", { draftkings: awardBlock([cand("Josh Allen", 0.5, "BUF"), cand("Joe Burrow", 0.4)]), polymarket: awardBlock([cand("josh allen", 0.6)]) }),
+      snap("2026-11-02", { draftkings: awardBlock([cand("Joe Burrow", 0.55)]) }),
     ];
     const { daily } = compileSeason({ season: 2026, snapshots, model: null }, now)!;
     const dk = daily.awards.mvp!.draftkings!;
     expect(dk.candidates).toEqual([
-      { playerId: null, name: "Joe Burrow", team: null, values: [0.2, 0.25] },
-      { playerId: null, name: "Josh Allen", team: "BUF", values: [0.3, null] },
+      { playerId: null, name: "Joe Burrow", team: null, values: [0.4, 0.55] },
+      { playerId: null, name: "Josh Allen", team: "BUF", values: [0.5, null] },
     ]);
-    expect(daily.awards.mvp!.consensus!.candidates).toEqual([{ playerId: null, name: "Josh Allen", team: "BUF", values: [0.35, null] }]);
+    expect(daily.awards.mvp!.consensus!.candidates).toEqual([{ playerId: null, name: "Josh Allen", team: "BUF", values: [0.55, null] }]);
     expect(daily.awards.mvp!.consensus!.availability).toEqual({ firstDate: "2026-11-01", lastDate: "2026-11-01", daysMissingInLast7: 6 });
   });
 
   it("one person is one candidate under one name in every source (QA-M1-10)", () => {
     const snapshots = [
       snap("2026-11-01", {
-        draftkings: awardBlock([cand("Jaxon Smith-Njigba", 0.05), cand("A.J. Brown", 0.02)]), polymarket: awardBlock([cand("Jaxson Smith-Njigba", 0.11), cand("AJ Brown", 0.03)]), kalshi: awardBlock([cand("Jaxon Smith-Njigba", 0.095)]),
+        draftkings: awardBlock([cand("Jaxon Smith-Njigba", 0.5), cand("A.J. Brown", 0.2)]), polymarket: awardBlock([cand("Jaxson Smith-Njigba", 0.7), cand("AJ Brown", 0.3)]), kalshi: awardBlock([cand("Jaxon Smith-Njigba", 0.6)]),
       }),
     ];
     const mvp = compileSeason({ season: 2026, snapshots, model: null }, now)!.daily.awards.mvp!;
-    expect(mvp.consensus!.candidates.map((c) => [c.name, c.values[0]])).toEqual([["Jaxon Smith-Njigba", 0.095], ["A.J. Brown", 0.025]]);
+    expect(mvp.consensus!.candidates.map((c) => [c.name, c.values[0]])).toEqual([["Jaxon Smith-Njigba", 0.6], ["A.J. Brown", 0.25]]);
     expect(mvp.polymarket!.candidates.map((c) => c.name)).toEqual(["Jaxon Smith-Njigba", "A.J. Brown"]);
   });
 
@@ -277,6 +277,26 @@ describe("awards", () => {
     // A source with nothing but slots has no odds, and two sources' slots make no consensus.
     expect(daily.awards.mvp!.kalshi).toBeUndefined();
     expect(daily.awards.mvp!.consensus).toBeUndefined();
+  });
+
+  it("leaves out a board when someone who is not on it may be the favorite (Z1-5)", () => {
+    // DraftKings through ESPN on 2026-12-28: Shanahan and Tate were on no list.
+    expect(wholeBoard([cand("Dan Campbell", 0.09), cand("Kellen Moore", 0.01), cand("Aaron Glenn", 0.01)])).toBe(false);
+    expect(wholeBoard([cand("Fernando Mendoza", 0.4082), cand("Jeremiyah Love", 0.05), cand("KC Concepcion", 0.04)])).toBe(false);
+    // Short of 1, but nobody can be ahead of the leader; unnamed slots don't count.
+    expect(wholeBoard([cand("Patrick Mahomes", 0.66), cand("George Kittle", 0.11)])).toBe(true);
+    expect(wholeBoard([cand("Coach A", 0.5), cand("Coach B", 0.5), cand("Jim Harbaugh", 0.23)])).toBe(false);
+    const snapshots = [snap("2026-12-28", { draftkings: awardBlock([cand("Dan Campbell", 0.09)]), kalshi: awardBlock([cand("Kyle Shanahan", 0.7), cand("Dan Campbell", 0.01)]), polymarket: awardBlock([cand("Kyle Shanahan", 0.7), cand("Dan Campbell", 0.01)]) })];
+    const mvp = compileSeason({ season: 2026, snapshots, model: null }, now)!.daily.awards.mvp!;
+    expect(mvp.draftkings).toBeUndefined();
+    expect(mvp.consensus!.candidates.map((c) => [c.name, c.values[0]])).toEqual([["Kyle Shanahan", 0.7], ["Dan Campbell", 0.01]]);
+  });
+
+  it("gives DraftKings' coaches no team: ESPN has the last one they played for (Z1-12)", () => {
+    const list = [cand("Kellen Moore", 0.6, "DAL"), cand("Aaron Glenn", 0.4, "NO")];
+    const s = readable(snap("2026-12-28", { draftkings: { ...awardBlock(list), awards: { coy: list, mvp: [cand("Josh Allen", 0.9, "BUF")] } } }));
+    expect(s.sources.draftkings!.awards.coy!.map((c) => c.team)).toEqual([null, null]);
+    expect(s.sources.draftkings!.awards.mvp![0]!.team).toBe("BUF");
   });
 
   it("the real snapshots compile without a placeholder", () => {

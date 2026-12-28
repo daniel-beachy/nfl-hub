@@ -1,4 +1,4 @@
-import type { SourceId, TeamMetric } from "../../shared/ids.ts";
+import { AWARD_MARKETS, type AwardMarket, type SourceId, type TeamMetric } from "../../shared/ids.ts";
 import type { Issue, Snapshot, SourceBlock } from "../../shared/snapshot.ts";
 import { TEAM_IDS, type TeamId } from "../../shared/teams.ts";
 
@@ -6,7 +6,9 @@ import { TEAM_IDS, type TeamId } from "../../shared/teams.ts";
 // or has clinched, sportsbooks pull it from that market: DraftKings and Bovada dropped
 // eliminated teams from every market, and clinched ones from division and playoffs, in
 // December 2026. The book's own block cannot tell that from a broken parse, so the other
-// sources captured the same day decide. Pure; capture.ts applies it once every source is in.
+// sources captured the same day decide. A market that is decided for every team (the divisions
+// after week 18, an award once it is given) goes from the book altogether; the same rule covers
+// that. Pure; capture.ts applies it once every source is in.
 
 /** Sources that keep settled markets (as 0 or 1) or forecast every team, in this order. */
 export const REFERENCE_SOURCES: readonly SourceId[] = ["espn-fpi", "kalshi", "polymarket"];
@@ -36,19 +38,29 @@ export function settledBy(references: readonly SourceBlock[], metric: Probabilit
   return undefined;
 }
 
+const isAward = (m: string | undefined): m is AwardMarket => (AWARD_MARKETS as readonly string[]).includes(m ?? "");
+
+/** Whether an award is as good as given: every reference that lists it (one at least) has someone at SETTLED_IN or above. */
+export function awardDecided(references: readonly SourceBlock[], market: AwardMarket): boolean {
+  const boards = references.flatMap((r) => (r.awards[market]?.length ? [r.awards[market]] : []));
+  return boards.length > 0 && boards.every((list) => list.some((c) => c.prob >= SETTLED_IN));
+}
+
 /**
- * The block with each `team-coverage` issue checked against the references: an issue whose
+ * The block with each `team-coverage` and `market-missing` issue checked against the references: an issue whose
  * missing teams are all settled is dropped, and `raw["{metric}Settled.{TEAM}"]` records 1 (in)
  * or 0 (out) for each; an issue with any unsettled team stays and names them. Status and error
  * are recomputed from what is left. Values and coverage are never changed: nothing is invented.
  */
 export function settleCoverage(block: SourceBlock, references: readonly SourceBlock[]): SourceBlock {
-  if (block.status !== "partial" || !block.issues.some((i) => i.kind === "team-coverage")) return block;
+  const checked = (i: Issue) => i.kind === "team-coverage" || i.kind === "market-missing";
+  if (block.status !== "partial" || !block.issues.some(checked)) return block;
   const raw = { ...block.raw };
   const issues: Issue[] = [];
   for (const issue of block.issues) {
     const metric = issue.detail;
-    if (issue.kind !== "team-coverage" || !isProbabilityMetric(metric)) {
+    if (issue.kind === "market-missing" && isAward(metric) && awardDecided(references, metric)) continue;
+    if (!checked(issue) || !isProbabilityMetric(metric)) {
       issues.push(issue);
       continue;
     }
@@ -64,6 +76,11 @@ export function settleCoverage(block: SourceBlock, references: readonly SourceBl
     }
     if (open.length === 0) {
       for (const [t, s] of settled) raw[`${metric}Settled.${t}`] = s;
+      continue;
+    }
+    // The whole market is gone while teams are still in it: that is a failure, and it already says so.
+    if (issue.kind === "market-missing") {
+      issues.push(issue);
       continue;
     }
     const note = settled.size > 0 ? `; ${settled.size} more missing but settled` : "";

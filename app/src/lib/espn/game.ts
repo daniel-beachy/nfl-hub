@@ -124,20 +124,37 @@ export function yardsToEndzone(spot: string, offense: TeamId): number | null {
   return side ? (side === offense ? 100 - Number(m[2]) : Number(m[2])) : null;
 }
 
-function toSpot(raw: EspnPlay["start"]): Spot {
+type RawSpot = EspnPlay["start"];
+const spotTeam = (raw: RawSpot) => (raw?.team && teamFromEspnId(raw.team.id)?.id) ?? null;
+
+/**
+ * Whether the spots in words name one team only, all game long: ESPN wrote "LV" for both ends of
+ * Las Vegas against Cleveland (401772784, in 2025). Which end is meant can't be told from them.
+ */
+function oneEnd(spots: readonly RawSpot[]): boolean {
+  const codes = spots.flatMap((s) => /^[A-Z]{2,3}(?= )/.exec(s?.possessionText ?? "")?.[0] ?? []);
+  return codes.length > 60 && new Set(codes).size === 1;
+}
+
+/**
+ * The spot in words ("TB 1") decides how far the ball is from the end zone: it is what the play's own
+ * description says. ESPN's number counts nearly half of the punts from the wrong goal line, and
+ * from 2020 to 2024 it is now and then plain wrong (72 for "WSH 11" with Buffalo at that 11).
+ * Not on a goal line: "JAX 0" is an interception in the end zone, and the number has the touchback.
+ */
+function toSpot(raw: RawSpot, believeWords: boolean): Spot {
   const positive = (n: number | undefined) => (n !== undefined && n > 0 ? n : null);
-  const team = (raw?.team && teamFromEspnId(raw.team.id)?.id) ?? null;
-  // Nearly half of ESPN's punts count from the wrong goal line (1 for "TB 1" when TB has the ball there); the spot in words is right.
-  const inWords = team && raw?.possessionText ? yardsToEndzone(raw.possessionText, team) : null;
-  const yards = raw?.yardsToEndzone ?? null;
+  const team = spotTeam(raw);
+  const words = (believeWords && raw?.possessionText) || null;
+  const said = team && words ? yardsToEndzone(words, team) : null;
   return {
     down: positive(raw?.down),
     distance: raw?.distance ?? null,
     yardLine: raw?.yardLine ?? null,
-    yardsToEndzone: inWords !== null && yards !== null && inWords !== yards && inWords === 100 - yards ? inWords : yards,
+    yardsToEndzone: said !== null && said > 0 && said < 100 ? said : (raw?.yardsToEndzone ?? said),
     team,
     text: raw?.shortDownDistanceText ?? null,
-    possessionText: raw?.possessionText ?? null,
+    possessionText: words,
   };
 }
 
@@ -271,6 +288,7 @@ export function normalizeSummary(raw: EspnSummary, fetchedAt: number, dropped = 
   }
 
   const wp = new Map(raw.winprobability.map((p) => [p.playId, p.homeWinPercentage]));
+  const believeWords = !oneEnd(rawDrives.flatMap((d) => d.plays.flatMap((p) => [p.start, p.end])));
   const plays: LivePlay[] = [];
   const drives: LiveDrive[] = [];
   const seen = new Set<string>();
@@ -296,8 +314,8 @@ export function normalizeSummary(raw: EspnSummary, fetchedAt: number, dropped = 
         penalty: p.isPenalty ?? false,
         turnover: p.isTurnover ?? false,
         yards: p.statYardage ?? null,
-        start: toSpot(p.start),
-        end: toSpot(p.end),
+        start: toSpot(p.start, believeWords),
+        end: toSpot(p.end, believeWords),
         homeWp: wp.get(p.id) ?? null,
       });
     }
@@ -403,6 +421,9 @@ function toSlateGame(e: EspnEvent): SlateGame | null {
   };
 }
 
+/** ESPN's "teams" of the Pro Bowl: AFC and NFC. */
+const ALL_STARS: ReadonlySet<string> = new Set(["31", "32"]);
+
 export function normalizeScoreboard(raw: EspnScoreboard, fetchedAt: number, dropped = 0): LiveSlate {
   const games: SlateGame[] = [];
   let undecided = 0;
@@ -411,6 +432,8 @@ export function normalizeScoreboard(raw: EspnScoreboard, fetchedAt: number, drop
     if (g) games.push(g);
     // ESPN's stand-ins for "TBD" are teams -1 and -2.
     else if (e.competitions[0]!.competitors.some((c) => c.team.id.startsWith("-"))) undecided++;
+    // The Pro Bowl, AFC against NFC, is no game of the season: the week before the Super Bowl has none.
+    else if (e.competitions[0]!.competitors.every((c) => ALL_STARS.has(c.team.id))) continue;
     else dropped++;
   }
   games.sort((a, b) => a.kickoff - b.kickoff || a.id.localeCompare(b.id));

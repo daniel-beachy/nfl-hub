@@ -124,7 +124,10 @@ function CompareBar({ player, index, noIndex, vs, other, onPick }: { player: Pla
   );
 }
 
-const onField = (p: PlayerSeason, s: PlayerSeasonType) => ({ id: p.id, name: p.name, box: { yards: s.metrics.recYards ?? 0, touchdowns: s.metrics.recTd ?? 0 } });
+const onField = (p: PlayerSeason, s: PlayerSeasonType) => ({ id: p.id, name: p.name, box: {
+  targets: { yards: s.metrics.recYards ?? 0, touchdowns: s.metrics.recTd ?? 0 },
+  runs: { yards: s.metrics.rushYards ?? 0, touchdowns: s.metrics.rushTd ?? 0, carries: s.metrics.carries ?? 0 },
+} });
 
 function Season({ player, select, index, noIndex }: { player: PlayerSeason; select: ReactNode; index: readonly IndexPlayer[] | null; /** The list of players could not be loaded. */ noIndex: boolean }) {
   const [params, setParams] = useAddress();
@@ -162,7 +165,10 @@ function Season({ player, select, index, noIndex }: { player: PlayerSeason; sele
   const fieldPlayers = useMemo((): Parameters<typeof PlayField>[0]["players"] => (rival && rivalPart ? [onField(player, part), onField(rival, rivalPart)] : [onField(player, part)]), [player, part, rival, rivalPart]);
   const theirs = pair && kindsOf(pair.rival.positionGroup, pair.part.metrics);
   const kinds = kindsOf(group, part.metrics).filter((k) => !theirs || theirs.includes(k));
+  // Bumped when a week is picked below: the field stops playing the season, or it would run on past it.
+  const [weekPicked, setWeekPicked] = useState(0);
   const showWeek = (week: number) => {
+    setWeekPicked((n) => n + 1);
     setParams((p) => {
       p.set("from", String(week));
       p.set("to", String(week));
@@ -211,7 +217,7 @@ function Season({ player, select, index, noIndex }: { player: PlayerSeason; sele
                 {type === "post"
                   ? "No comparison bars for the playoffs: a few games are too little to rank."
                   : [
-                      part.percentiles || pair.part.percentiles ? (pair.rival.positionGroup === group ? `Bars compare each with the qualified ${POSITIONS[group]} of ${player.season}.` : `Bars compare each with the qualified players of his own position in ${player.season}.`) : null,
+                      part.percentiles || pair.part.percentiles ? (pair.rival.positionGroup === group ? `Bars compare each with the qualified ${POSITIONS[group]} of ${player.season} who have that number.` : `Bars compare each with the qualified players of his own position in ${player.season} who have that number.`) : null,
                       ...[[player, part] as const, [pair.rival, pair.part] as const].map(([p, s]) => (s.percentiles ? null : `${p.name} has ${unranked(p)}.`)),
                     ].filter(Boolean).join(" ")}{" "}
                 Tap a name for what it means.
@@ -223,7 +229,7 @@ function Season({ player, select, index, noIndex }: { player: PlayerSeason; sele
               <p className={css.note}>
                 {part.metrics.games === 1 ? "1 game. " : part.metrics.games ? `${part.metrics.games} games. ` : ""}
                 {part.percentiles
-                  ? `Bars compare with the qualified ${POSITIONS[group]} of ${player.season}.`
+                  ? `Bars compare with the qualified ${POSITIONS[group]} of ${player.season} who have that number.`
                   : type === "post"
                     ? "No comparison bars for the playoffs: a few games are too little to rank."
                     : `${unranked(player).replace(/^t/, "T")}.`}{" "}
@@ -234,7 +240,7 @@ function Season({ player, select, index, noIndex }: { player: PlayerSeason; sele
           )}
         </section>
         <div ref={field} className={css.anchor}>
-          <PlayField players={fieldPlayers} season={player.season} type={type} kinds={kinds} />
+          <PlayField players={fieldPlayers} season={player.season} type={type} kinds={kinds} weekPicked={weekPicked} />
         </div>
         <Trend sides={sides} type={type} group={group} onWeek={showWeek} />
       </div>

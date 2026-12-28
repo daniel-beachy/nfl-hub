@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { SourceBlock } from "../../shared/snapshot.ts";
+import { TEAM_IDS } from "../../shared/teams.ts";
 import { finalize } from "./finalize.ts";
-import { settleCoverage, settledBy, settleSnapshot } from "./settle.ts";
+import { awardDecided, settleCoverage, settledBy, settleSnapshot } from "./settle.ts";
 import { fakeAdapter, fullTeams, parsed } from "./testing.ts";
 
 const ctx = { season: 2026, date: "2026-12-09" };
@@ -71,6 +72,40 @@ describe("settleCoverage", () => {
     expect(b.status).toBe("partial");
     const ok = block();
     expect(settleCoverage(ok, [])).toBe(ok);
+  });
+});
+
+describe("a market that is gone altogether (Z1-1)", () => {
+  const adapter = fakeAdapter({ id: "draftkings", expects: { teams: ["superBowl", "division"], awards: ["mvp"] } });
+  const book = (over: { division?: boolean; mvp?: boolean }): SourceBlock => {
+    const teams = fullTeams(0.05);
+    if (!over.division) delete teams.division;
+    const awards = over.mvp ? { mvp: [{ playerId: null, name: "Josh Allen", team: null, prob: 0.6 }] } : {};
+    return { ...finalize(adapter, parsed({ teams, awards }), ctx), fetchedAt: "2027-01-11T16:00:00.000Z", durationMs: 1 };
+  };
+  const winners = new Set(["BUF", "BAL", "HOU", "KC", "PHI", "DET", "TB", "SF"]);
+  const decided = (open: Record<string, number> = {}) => reference(Object.fromEntries(TEAM_IDS.map((t) => [t, { division: open[t] ?? (winners.has(t) ? 1 : 0) }])));
+
+  test("is no failure once it is decided for every team", () => {
+    const dk = book({ mvp: true });
+    expect(dk.issues).toMatchObject([{ kind: "market-missing", detail: "division" }]);
+    const b = settleCoverage(dk, [decided()]);
+    expect([b.status, b.error, b.issues]).toEqual(["ok", null, []]);
+    expect(b.raw).toMatchObject({ "divisionSettled.SF": 1, "divisionSettled.SEA": 0 });
+    expect(b.coverage.division).toBeUndefined(); // nothing is invented
+  });
+
+  test("is one while a division is open, or when nobody else can say", () => {
+    const dk = book({ mvp: true });
+    expect(settleCoverage(dk, [decided({ CHI: 0.6, DET: 0.4 })])).toMatchObject({ status: "partial", error: { kind: "market-missing", message: "No division values" } });
+    expect(settleCoverage(dk, []).status).toBe("partial");
+  });
+
+  test("an award is decided when every board that lists it has a winner", () => {
+    const board = (prob: number, id: "kalshi" | "espn-fpi" = "kalshi") => ({ ...reference({}, id), awards: { mvp: [{ playerId: null, name: "Josh Allen", team: null, prob }] } });
+    expect([awardDecided([board(0.99)], "mvp"), awardDecided([board(0.99), board(0.7)], "mvp"), awardDecided([reference({})], "mvp")]).toEqual([true, false, false]);
+    expect(settleCoverage(book({ division: true }), [board(0.99)]).status).toBe("ok");
+    expect(settleCoverage(book({ division: true }), [board(0.7)]).status).toBe("partial");
   });
 });
 

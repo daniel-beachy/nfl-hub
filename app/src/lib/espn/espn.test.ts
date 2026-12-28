@@ -161,6 +161,20 @@ describe("summary", () => {
     expect([got.start.yardsToEndzone, got.end.yardsToEndzone]).toEqual([99, 33]);
   });
 
+  it("believes the spot in words over a wrong number, unless the words name one team all game long (Z1-3)", () => {
+    const raw = clone(load(FINAL)) as { drives: { previous: { plays: Json[] }[] } };
+    raw.drives.previous[0]!.plays[3]!.start = { down: 1, distance: 10, yardLine: 89, yardsToEndzone: 72, possessionText: "WSH 11", team: { id: "2" } };
+    const read = (r: unknown) => normalizeSummary((parseSummary(r) as { value: EspnSummary }).value, 9e12)!;
+    expect(read(raw).plays[3]!.start.yardsToEndzone).toBe(11);
+    // An interception in the end zone: the number has the touchback, and the estimate needs it.
+    const picked = clone(raw);
+    picked.drives.previous[0]!.plays[3]!.end = { down: 1, distance: 10, yardLine: 80, yardsToEndzone: 80, possessionText: "WSH 0", team: { id: "28" } };
+    expect(read(picked).plays[3]!.end.yardsToEndzone).toBe(80);
+    // Las Vegas against Cleveland in 2025: "LV 28" for Cleveland's own 28. Only the number can tell.
+    for (const d of raw.drives.previous) for (const p of d.plays) for (const s of [p.start, p.end] as (Json | undefined)[]) if (s?.possessionText) s.possessionText = String(s.possessionText).replace(/^[A-Z]+/, "WSH");
+    expect(read(raw).plays[3]!.start).toMatchObject({ yardsToEndzone: 72, possessionText: null });
+  });
+
   it("never throws, whatever is damaged (500 random mutations)", () => {
     // A small seeded generator, so a failure can be reproduced.
     let seed = 20261116;
@@ -217,6 +231,13 @@ describe("scoreboard", () => {
     // The Wild Card week in December: every team is ESPN's stand-in.
     for (const e of raw.events) e.competitions[0]!.competitors.forEach((c, i) => (c.team.id = String(-1 - i)));
     expect(normalizeScoreboard((parseScoreboard(raw) as { value: EspnScoreboard }).value, 0)).toMatchObject({ games: [], dropped: 0, undecided: raw.events.length });
+  });
+
+  it("leaves the Pro Bowl out: that week has no games, and is no failure (Z1-8)", () => {
+    const raw = clone(load(BOARD)) as { events: { competitions: { competitors: { team: { id: string } }[] }[] }[] };
+    raw.events.length = 1;
+    raw.events[0]!.competitions[0]!.competitors.forEach((c, i) => (c.team.id = ["31", "32"][i]!));
+    expect(normalizeScoreboard((parseScoreboard(raw) as { value: EspnScoreboard }).value, 0)).toMatchObject({ games: [], dropped: 0, undecided: 0 });
   });
 
   it("keeps the readable games and counts the rest", () => {

@@ -48,6 +48,16 @@ export function giveaways(play: Pick<LivePlay, "text" | "type" | "turnover"> & {
 }
 
 /**
+ * How far from the end zone the offense lost a snap that got away ("FUMBLES (Aborted) at DEN 30, RECOVERED by
+ * KC-F.Clark at DEN 28"), or null for any other play. The box score counts no yards for it, the drive does.
+ */
+export function lostSnapAt(play: Pick<LivePlay, "text"> & { start: { team: TeamId | null } }): number | null {
+  const offense = play.start.team;
+  const m = /\bFUMBLES \(Aborted\) at (?:[A-Z]{2,3} )?-?\d+\b[\s\S]*?\bRECOVERED by \S+ at ((?:[A-Z]{2,3} )?-?\d+)/.exec(ruling(play.text));
+  return m && offense ? yardsToEndzone(m[1]!, offense) : null;
+}
+
+/**
  * Yards the offense is credited with on a pass or a run, as a box score counts them:
  * penalty yards left out, and a gain cut back to the spot of the offense's own foul when
  * the foul was in front of where the play ended. ESPN's own number when the description
@@ -64,7 +74,8 @@ export function gainOn(play: Pick<LivePlay, "text" | "yards"> & { start: { team:
   // Only up to a fumble or a flag: not what happened with the ball afterwards.
   const own = live.split(/\bFUMBLES\b|\bPENALTY\b|\bPenalty\b/)[0]!;
   const gains = [...own.matchAll(/\bfor (?:(-?\d+) yards?|no gain)\b/g)].map((m) => Number(m[1] ?? 0));
-  if (!gains.length) return play.yards;
+  // A snap that got away and went to the other team is worth nothing to the offense: ESPN's number is their return.
+  if (!gains.length) return lostSnapAt(play) === null ? play.yards : 0;
   let gain = /\bLateral\b/.test(own) ? gains.reduce((s, g) => s + g, 0) : gains[0]!;
   const from = play.start.yardsToEndzone;
   if (!offense || from === null) return gain;

@@ -74,10 +74,17 @@ describe("passerRating and percentileOf", () => {
     expect(passerRating(20, 20, 400, 6, 0)!.toFixed(1)).toBe("158.3");
     expect(passerRating(0, 0, 0, 0, 0)).toBeUndefined();
   });
-  it("ranks 0 to 100 with ties in the middle", () => {
+  it("is the share of the others who are worse, so equals are not beaten (Z1-4)", () => {
     expect(percentileOf([1, 2, 3], 3)).toBe(100);
     expect(percentileOf([1, 2, 3], 1)).toBe(0);
-    expect(percentileOf([1, 2, 2, 3], 2)).toBe(50);
+    expect(percentileOf([1, 2, 2, 3], 2)).toBe(33);
+    // 11 of 111 receivers without a touchdown beat nobody; 89 of 111 without a lost fumble beat the 22 with one.
+    const touchdowns = [...Array.from({ length: 11 }, () => 0), ...Array.from({ length: 100 }, (_, i) => i + 1)];
+    expect(percentileOf(touchdowns, 0)).toBe(0);
+    const fumbles = [...Array.from({ length: 89 }, () => 0), ...Array.from({ length: 22 }, () => 1)];
+    expect([percentileOf(fumbles, 0, true), percentileOf(fumbles, 1, true)]).toEqual([20, 0]);
+    // Only the one ahead of everybody is at 100, however many there are.
+    expect(percentileOf([...Array.from({ length: 398 }, () => 0), 1, 1], 1)).toBe(99);
   });
 });
 
@@ -126,6 +133,20 @@ describe("buildSeason", () => {
     expect(out.leaders.reg.rows.find((r) => r.id === QB)!.qualified).toBe(false);
     expect(file(QB).reg!.percentiles).toBeNull();
     expect(out.leaders.post).toBeNull();
+  });
+  it("compares nobody with himself alone (Z1-4)", () => {
+    const weeks = Array.from({ length: 20 }, () => 0);
+    const many = buildSeason(base({ stats: stats.map((s) => (s.position_group === "RB" ? { ...s, carries: 100, ...(s.player_id === RB && { attempts: 1, completions: 1, passing_yards: 5 }) } : s)), pbp: [...pbp, ...weeks.map((_, i) => run({ play_id: 100 + i }))] }));
+    const pool = many.leaders.reg.rows.filter((r) => r.positionGroup === "RB" && r.qualified);
+    expect(pool.length).toBeGreaterThan(1);
+    for (const r of pool) {
+      const p = many.players.find((x) => x.id === r.id)!.reg!;
+      for (const id of Object.keys(p.metrics) as (keyof typeof p.metrics)[]) {
+        const others = pool.filter((o) => o.id !== r.id && o.metrics[id] !== undefined).length;
+        expect(p.percentiles![id] !== undefined, `${r.id} ${id}`).toBe(others > 0);
+      }
+    }
+    expect(pool.some((r) => Object.keys(r.metrics).length > Object.keys(many.players.find((x) => x.id === r.id)!.reg!.percentiles!).length)).toBe(true);
   });
   it("splits a traded player by team and lists both teams in order", () => {
     const p = file(TRADED);
@@ -189,6 +210,17 @@ describe("buildSeason", () => {
     };
     expect(scored(21)).toEqual([1, 1]);
     expect(scored(1)).toEqual([1, 0]);
+  });
+  it("gives a touchdown after a lateral to nobody's run (Z1-6)", () => {
+    const scored = (own: number) => {
+      const o = buildSeason(base({ pbp: [...pbp, run({ play_id: 11, rush_touchdown: 1, yardline_100: 13, yards_gained: 13, rushing_yards: own })] }));
+      return o.players.find((p) => p.id === RB)!.reg!.zones.rushing!.cells.reduce((t, c) => t + c.td, 0);
+    };
+    expect([scored(13), scored(1)]).toEqual([1, 0]);
+  });
+  it("leaves out a pressure rate above 100% (Z1-11)", () => {
+    const rate = (pct: number) => buildSeason(base({ players: [{ ...base().players[0]!, gsis_id: QB, pfr_id: "QbxxAa00" }], pfr: { pass: [{ pfr_id: "QbxxAa00", season: 2025, team: "KC", pass_attempts: 2, pressure_pct: pct }], rush: [], rec: [] } })).players.find((p) => p.id === QB)!.reg!.metrics.pressureRate;
+    expect([rate(50), rate(100), rate(150)]).toEqual([0.5, 1, undefined]);
   });
   it("has a weekly line for a game with snaps and no statistic (QA-M3-6)", () => {
     const withSnaps = buildSeason(base({
