@@ -61,7 +61,9 @@ function ConferenceTable({ conference, point, standings }: { conference: Confere
               <tbody key={d}>
                 <tr className={css.division}>
                   <th colSpan={COLUMNS.length + (standings ? 3 : 1)} scope="colgroup">
-                    {conference} {d}
+                    <span className={css.divisionName}>
+                      {conference} {d}
+                    </span>
                   </th>
                 </tr>
                 {teams.map((t) => {

@@ -67,7 +67,7 @@ Run these locally with fixtures and with the network deliberately broken (point 
 | S10 | Hub model sanity | Per-conference playoff odds sum to 7, division odds to 1, Super Bowl to 1; eliminated teams show 0; clinched show 1 |
 | S11 | Hub model history | Final seeds for 2020 to 2025 match the real ones; backfilled seasons carry the "computed afterwards" label |
 | S12 | Gaps | A missing day draws a dashed bridge, not a drop to zero |
-| S13 | Leaders | Top 10 for 6 categories match nflverse totals and ESPN's leaders page (regular season only); cumulative lines never decrease, except EPA, which can |
+| S13 | Leaders | Top 10 for 6 categories match nflverse totals and ESPN's leaders page (regular season only); cumulative lines never decrease, except EPA and yards, which can (a runner can lose yards in a week) |
 | S14 | Awards | Candidates and order match the provider page for 2 awards per source |
 | S15 | Season boundaries: preseason, week 1, week 18, playoffs, the day after the Super Bowl, a season with no data yet | Sensible labels, no crash, no mislabeled weeks |
 | S16 | Favorite team | Emphasized on every chart; persists across reloads; changing it updates everything |

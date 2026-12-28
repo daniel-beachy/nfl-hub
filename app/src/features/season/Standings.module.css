@@ -43,6 +43,10 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+.divisionName {
+  position: sticky;
+  left: var(--space-4);
+}
 .table tbody tr[data-team] {
   border-top: 1px solid var(--border);
 }
