@@ -37,6 +37,9 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-28 00:25 UTC | done | B9 | A candidate the shown source does not list is not isolated there, and still is on the way back (e2e/awards.spec.ts).
 2026-12-28 00:25 UTC | done | B10 | Target, air yards and carry shares count every game he played, also one with snaps and no statistic; season and team files alike. The published files change with the next workflow run; not yet compared there. Subagents: none
 2026-12-28 00:25 UTC | lock | L1
+2026-12-28 00:38 UTC | done | L1 | A finished game shows its result, not a win probability, with the hub's pregame number as history (worked out from that morning's ratings, since the model file lists only games to come). Drives leave kicks out: since 2024 their yards equal ESPN's own for 97% of 3,106 real drives, before the fix ESPN's wrong punt spots put 4 in 10 punt drives off. Tests cover a tie, overtime, a punt, returned turnovers, blocked and missed kicks.
+2026-12-28 00:38 UTC | done | L2 | "How it was won": the result, how it came about, the three plays that moved it most, and the line ending on the result; checked on a playoff blowout, a 21-point comeback, two overtime games (one a playoff game) and a tie. Looked at 1440, 1024 and 375 px, dark and light. Not tried on a real phone, Safari or Firefox. Subagents: none
+2026-12-28 00:38 UTC | lock | L3
 
 ## For the owner
 
