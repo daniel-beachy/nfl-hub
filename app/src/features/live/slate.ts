@@ -1,6 +1,7 @@
 import type { ModelSeason } from "../../../../shared/model.ts";
 import type { TeamId } from "../../../../shared/teams.ts";
 import type { WeekQuery } from "../../lib/espn/source.ts";
+import { notPlayed } from "../../lib/espn/game.ts";
 import type { SlateGameView, SlateView } from "../../lib/espn/timeshift.ts";
 
 // The slate's order (plan 9.1): the favorite team's game pinned first, then live,
@@ -11,11 +12,14 @@ export interface SlateGroups {
   live: SlateGameView[];
   upcoming: SlateGameView[];
   final: SlateGameView[];
+  /** Cancelled and postponed games. */
+  off: SlateGameView[];
 }
 
 export function groupSlate(slate: SlateView, favorite: TeamId | null): SlateGroups {
   const pinned = (favorite && slate.games.find((g) => g.home === favorite || g.away === favorite)) || null;
-  const rest = slate.games.filter((g) => g !== pinned);
+  const off = slate.games.filter((g) => g !== pinned && notPlayed(g.detail));
+  const rest = slate.games.filter((g) => g !== pinned && !off.includes(g));
   const byKickoff = (a: SlateGameView, b: SlateGameView) => a.kickoff - b.kickoff || a.id.localeCompare(b.id);
   return {
     pinned,
@@ -23,6 +27,7 @@ export function groupSlate(slate: SlateView, favorite: TeamId | null): SlateGrou
     upcoming: rest.filter((g) => g.state === "pre").sort(byKickoff),
     // Most recent first: the game that just ended is the one Dan looks for.
     final: rest.filter((g) => g.state === "post").sort((a, b) => byKickoff(b, a)),
+    off: off.sort(byKickoff),
   };
 }
 

@@ -57,12 +57,28 @@ export interface PlayEpa {
 const ADMIN = /timeout|end period|end of|two-minute|coin toss/i;
 const TRY = /extra point|two.point|2pt/i;
 
+/**
+ * A play's text without the try after a touchdown, which ESPN folds in: "J.Burrow left
+ * guard for 1 yard, TOUCHDOWN. TWO-POINT CONVERSION ATTEMPT. J.Burrow pass to ..." is a run.
+ */
+export const withoutTry = (text: string) =>
+  text
+    .replace(/\bTWO-POINT CONVERSION ATTEMPT\b[\s\S]*$/i, "")
+    .replace(/\([^()]*two-point[^()]*\)/gi, "")
+    .trim();
+
 export function classify(play: Pick<EpaPlay, "type" | "text">): PlayKind {
-  const { type, text } = play;
+  const { type } = play;
+  const text = withoutTry(play.text);
+  // A row that is only a try ("TWO-POINT CONVERSION ATTEMPT. ... No Play"), whatever its type says.
+  if (!text && play.text.trim()) return "none";
   if (ADMIN.test(type) || /kickoff/i.test(type) || (TRY.test(type) && !/touchdown/i.test(type))) return "none";
-  if (/punt|field goal/i.test(type)) return "kick";
+  // A fumbled return can come as "Fumble Recovery (Opponent)": it is still the kick it was.
+  if (/\bkicks (?:onside )?\d+ yards\b/.test(text)) return "none";
+  if (/punt|field goal/i.test(type) || /\bpunts \d+ yards\b/.test(text)) return "kick";
   if (/kneel/i.test(text)) return "kneel";
-  if (/^penalty$/i.test(type)) return "penalty";
+  // ESPN keeps the type of what was called back or replayed: "Rush ... offsetting ... - No Play".
+  if (/^penalty$/i.test(type) || /- No Play\b/.test(text)) return "penalty";
   if (/pass|sack|interception/i.test(type) || /\b(pass|sacked|scrambles)\b/i.test(text)) return "pass";
   if (/rush/i.test(type) || /fumble/i.test(type)) return "rush";
   return "none";

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { delayToShow, MAX_DELAY_SECONDS } from "../../lib/espn/timeshift.ts";
+import { periodLabel } from "../../lib/periods.ts";
 import { setPrefs, usePrefs } from "../../lib/prefs.ts";
 import { Badge, Card, Segmented } from "../../ui/primitives.tsx";
 import css from "./Live.module.css";
@@ -83,7 +84,7 @@ export function DelayPanel({ onDone }: { onDone: () => void }) {
                   }}
                 >
                   <span className={css.meta}>
-                    Q{p.period} {p.clock}
+                    {periodLabel(p.period)} {p.clock}
                   </span>
                   <span>{p.text || p.type}</span>
                 </button>

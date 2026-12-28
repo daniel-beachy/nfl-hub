@@ -83,6 +83,35 @@ describe("analyze", () => {
   });
 });
 
+// Each fixture game against ESPN's own box score (B1, B3 of docs/cruise-queue.md).
+describe.each(["401772718", "401772795", "401772921", "401873063"])("against the box score of %s", (id) => {
+  const p = parseSummary(JSON.parse(readFileSync(join(root, `app/src/lib/espn/fixtures/summary-${id}.json`), "utf8")));
+  if (!p.ok) throw new Error(p.error);
+  const v = viewAt(normalizeSummary(p.value, Date.now())!, Infinity);
+  const stat = (team: string, name: string) => (v.box.state === "ok" ? v.box.box.teams.find((t) => t.team === team)!.stats.find((s) => s.name === name)!.value : "");
+  const withBox = analyze(v, table);
+  // What a delayed viewer without a box score gets: everything from the plays.
+  const without = analyze({ ...v, box: { state: "none" } }, table);
+
+  it("has the same turnovers", () => {
+    for (const side of ["home", "away"] as const) {
+      expect(withBox.teams[side].turnovers, v[side]).toBe(Number(stat(v[side], "turnovers")));
+      expect(without.teams[side].turnovers, v[side]).toBe(Number(stat(v[side], "turnovers")));
+    }
+  });
+
+  it("has the same plays, yards and yards per play, and nearly so without a box score", () => {
+    for (const side of ["home", "away"] as const) {
+      const yards = Number(stat(v[side], "totalYards"));
+      expect(withBox.teams[side].yardsPerPlay!.toFixed(1), v[side]).toBe(stat(v[side], "yardsPerPlay"));
+      expect(withBox.teams[side].total).toEqual({ plays: Number(stat(v[side], "totalOffensivePlays")), yards });
+      expect(without.teams[side].total.plays, v[side]).toBe(Number(stat(v[side], "totalOffensivePlays")));
+      expect(Math.abs(without.teams[side].total.yards - yards), v[side]).toBeLessThanOrEqual(3);
+      expect(without.teams[side].thirdDowns.att + "", v[side]).toBe(stat(v[side], "thirdDownEff").split("-")[1]);
+    }
+  });
+});
+
 describe("players", () => {
   it("makes ESPN's short names from box score names", () => {
     expect(shortNames("Brock Purdy")).toEqual(["B.Purdy"]);

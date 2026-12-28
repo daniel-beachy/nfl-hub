@@ -57,6 +57,8 @@ export interface GameView {
   away: LiveGame["away"];
   kickoff: number;
   status: "pre" | "in" | "final";
+  /** ESPN's word for a game that was called off before a play ("Canceled", "Postponed"): no score then. */
+  off: string | null;
   /** Null only when ESPN has a game under way but no plays to tell the score from. */
   score: { home: number; away: number } | null;
   /** Of the last play seen, not a running clock. */
@@ -75,7 +77,10 @@ export function viewAt(game: LiveGame, cutoff: number, boxHistory: Stamped<LiveB
   const plays = game.plays.filter((p) => p.at <= cutoff);
   const all = plays.length === game.plays.length;
   const last = plays.at(-1);
-  const base = { id: game.id, home: game.home, away: game.away, kickoff: game.kickoff, dropped: game.dropped };
+  const base = { id: game.id, home: game.home, away: game.away, kickoff: game.kickoff, dropped: game.dropped, off: game.plays.length ? null : game.off };
+
+  // Called off without a play: there is nothing to spoil and nothing to show.
+  if (base.off) return { ...base, status: "final", score: null, period: null, clock: null, situation: null, plays: [], drives: [], box: { state: "none" } };
 
   if (!last) {
     // No play to go by. Either it has not started (for ESPN or for this viewer), or ESPN

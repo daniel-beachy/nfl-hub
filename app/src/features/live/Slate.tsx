@@ -1,7 +1,9 @@
 import { Link, useLocation, useSearchParams } from "react-router";
 import { getTeam, type TeamId } from "../../../../shared/teams.ts";
+import { notPlayed } from "../../lib/espn/game.ts";
 import type { WeekQuery } from "../../lib/espn/source.ts";
 import type { SlateGameView } from "../../lib/espn/timeshift.ts";
+import { periodLabel } from "../../lib/periods.ts";
 import { usePrefs } from "../../lib/prefs.ts";
 import { Badge, Notice, PageHeader } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
@@ -64,6 +66,7 @@ export function Slate() {
             {section("Live", groups.live, "live")}
             {section("Upcoming", groups.upcoming, "upcoming")}
             {section("Final", groups.final, "final")}
+            {section("Not played", groups.off, "off")}
           </>
         )}
       </div>
@@ -139,10 +142,12 @@ function WeekPicker({ chosen, slate }: { chosen: WeekQuery | null; slate: { seas
 
 function statusText(g: SlateGameView): string {
   if (g.syncing) return "Syncing";
+  const off = notPlayed(g.detail);
+  if (off) return off;
   if (g.state === "pre") return kickoffText(g.kickoff);
   if (g.state === "post") return g.detail && /final/i.test(g.detail) ? g.detail : "Final";
   if (g.detail && /half/i.test(g.detail)) return g.detail;
-  return g.period ? `${g.period > 4 ? "OT" : `Q${g.period}`} ${g.clock ?? ""}`.trim() : "Under way";
+  return g.period ? `${periodLabel(g.period)} ${g.clock ?? ""}`.trim() : "Under way";
 }
 
 function Tile({ game: g, hub }: { game: SlateGameView; hub: number | null }) {
@@ -182,7 +187,7 @@ function Tile({ game: g, hub }: { game: SlateGameView; hub: number | null }) {
       ) : hub !== null && g.state === "pre" ? (
         <WpBar home={g.home} away={g.away} homeWp={hub} label="Hub model, pregame" />
       ) : null}
-      {g.state !== "pre" && !g.syncing && hub !== null && (live ? s?.homeWp != null : true) && (
+      {g.state !== "pre" && !g.syncing && hub !== null && !notPlayed(g.detail) && (live ? s?.homeWp != null : true) && (
         <div className={css.meta}>
           Hub pregame: {hub >= 0.5 ? g.home : g.away} {Math.round(Math.max(hub, 1 - hub) * 100)}%
         </div>

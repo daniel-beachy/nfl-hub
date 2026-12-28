@@ -100,6 +100,26 @@ describe("EPA special cases", () => {
     expect(classify({ type: "Fumble Recovery (Own)", text: "D.Prescott sacked at DAL 20" })).toBe("pass");
     expect(classify({ type: "Rush", text: "B.Purdy scrambles right end" })).toBe("pass");
   });
+
+  it("goes by the touchdown, not by the try ESPN puts in the same text", () => {
+    const tries = [" E.McPherson extra point is GOOD, Center-C.Adomitis, Holder-B.Robbins.", " TWO-POINT CONVERSION ATTEMPT. Q.Passer pass to W.Catcher is complete. ATTEMPT SUCCEEDS.", " TWO-POINT CONVERSION ATTEMPT. R.Runner rushes up the middle. ATTEMPT FAILS."];
+    for (const t of tries) {
+      expect(classify({ type: "Rushing Touchdown", text: `R.Runner left guard for 1 yard, TOUCHDOWN.${t}` })).toBe("rush");
+      expect(classify({ type: "Passing Touchdown", text: `Q.Passer pass short left to W.Catcher for 7 yards, TOUCHDOWN.${t}` })).toBe("pass");
+      expect(classify({ type: "Rush", text: `Q.Passer scrambles up the middle for 7 yards, TOUCHDOWN.${t}` })).toBe("pass");
+    }
+    expect(classify({ type: "Rushing Touchdown", text: "Rico Runner 2 Yd Run (Quentin Passer Pass to Will Catcher for Two-Point Conversion)" })).toBe("rush");
+  });
+
+  it("a fumbled return is the kick it was, whatever type ESPN gives it", () => {
+    expect(classify({ type: "Fumble Recovery (Opponent)", text: "K.Kroeger punts 52 yards to PHI 21. B.Covey to PHI 37 for 16 yards (F.Moreau). FUMBLES (F.Moreau), RECOVERED by HST-J.Smith at PHI 35." })).toBe("kick");
+    expect(classify({ type: "Fumble Recovery (Own)", text: "B.Aubrey kicks 60 yards from DAL 35 to GB 5. K.Nixon to GB 20 for 15 yards. FUMBLES, recovered by GB-J.Reed at GB 21." })).toBe("none");
+  });
+
+  it("a play that was wiped out is a penalty, and a replayed try is no play at all", () => {
+    expect(classify({ type: "Rush", text: "J.Williams right tackle for 4 yards.Penalty on DAL-T.Smith, Offensive Holding, offsetting, enforced at DAL 28 - No Play." })).toBe("penalty");
+    expect(classify({ type: "Pass Interception Return", text: "TWO-POINT CONVERSION ATTEMPT. L.Jackson pass to M.Andrews is incomplete. ATTEMPT FAILS. Penalty on DET-B.Branch, Defensive Holding, offsetting, enforced at DET 2 - No Play." })).toBe("none");
+  });
 });
 
 describe("on a real game (SF 46 at DAL 40)", () => {

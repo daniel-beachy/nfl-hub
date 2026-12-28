@@ -113,6 +113,12 @@ export function teamFromEspnId(id: string | number): Team | undefined {
 export function teamFromEspnAbbr(abbr: string): Team | undefined {
   return byEspnAbbr.get(abbr.toUpperCase());
 }
+/** The codes the league's own play descriptions use ("RECOVERED by HST-C.Kirksey at HST 42") where they differ from the id. */
+const GAMEBOOK: Record<string, TeamId> = { ARZ: "ARI", BLT: "BAL", CLV: "CLE", HST: "HOU" };
+/** A team from its code in play text, as ESPN passes it on. */
+export function teamFromGamebook(code: string): Team | undefined {
+  return byId.get(GAMEBOOK[code] ?? code) ?? byEspnAbbr.get(code) ?? byKalshiCode.get(code);
+}
 /** Kalshi ticker suffix, e.g. "JAC" from "KXSB-27-JAC". */
 export function teamFromKalshiCode(code: string): Team | undefined {
   return byKalshiCode.get(code.toUpperCase());

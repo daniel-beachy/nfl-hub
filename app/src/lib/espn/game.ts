@@ -90,6 +90,8 @@ export interface LiveGame {
   season: number | null;
   /** ESPN's state right now. Not for display: a delayed viewer may not be there yet. */
   state: GameState;
+  /** ESPN's word when the game was called off ("Canceled", "Postponed"). */
+  off: string | null;
   home: TeamId;
   away: TeamId;
   /** The header's score right now. Not for display; the view takes scores from plays. */
@@ -99,6 +101,14 @@ export interface LiveGame {
   box: LiveBox | null;
   /** Items ESPN sent that did not match the schema and were left out. */
   dropped: number;
+}
+
+/**
+ * ESPN's own word for a game that was not played ("Canceled", "Postponed"), or null. ESPN
+ * gives such games the state "post" and the score 0 to 0, like a finished one.
+ */
+export function notPlayed(detail: string | null | undefined): string | null {
+  return detail && /^(cancell?ed|postponed)\b/i.test(detail) ? detail : null;
 }
 
 function toSpot(raw: EspnPlay["start"]): Spot {
@@ -229,6 +239,7 @@ export function normalizeSummary(raw: EspnSummary, fetchedAt: number, dropped = 
     kickoff,
     season: raw.header.season?.year ?? null,
     state: comp.status.type.state,
+    off: notPlayed(comp.status.type.shortDetail ?? comp.status.type.detail),
     home: teams.home,
     away: teams.away,
     score: teams.score,
@@ -276,7 +287,7 @@ function toSlateGame(e: EspnEvent): SlateGame | null {
     state: gameState,
     home: teams.home,
     away: teams.away,
-    score: gameState === "pre" ? null : teams.score,
+    score: gameState === "pre" || notPlayed(comp.status.type.shortDetail) ? null : teams.score,
     period: comp.status.period || null,
     clock: comp.status.displayClock ?? null,
     detail: comp.status.type.shortDetail ?? null,

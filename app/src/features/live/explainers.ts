@@ -1,4 +1,5 @@
 import type { GameView } from "../../lib/espn/timeshift.ts";
+import { periodLabel } from "../../lib/periods.ts";
 import { EXPLOSIVE, pct, signed, type Analysis, type PlayRow } from "./analysis.ts";
 
 // Plan 9.1, "teach without dumbing down" (M2-7): every advanced stat on the Live pages
@@ -24,7 +25,7 @@ const short = (text: string, max = 90) => {
   const cut = t.slice(0, max);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max * 0.6)).replace(/[\s,.;:(-]+$/, "")}…`;
 };
-const when = (r: PlayRow) => `Q${r.play.period} ${r.play.clock}`;
+const when = (r: PlayRow) => `${periodLabel(r.play.period)} ${r.play.clock}`;
 const nick = (id: string | null) => id ?? "";
 
 function extreme(rows: readonly PlayRow[], pick: (r: PlayRow) => number | null, dir: 1 | -1): PlayRow | null {
@@ -63,9 +64,9 @@ export function explain(id: StatId, view: GameView | null, a: Analysis | null): 
       };
     }
     case "success": {
-      const yes = rows.find((r) => r.success === true && (r.play.yards ?? 99) <= 4);
-      const no = rows.find((r) => r.success === false && (r.play.yards ?? 0) >= 4);
-      const parts = [yes && `${when(yes)}, “${short(yes.play.text, 70)}” gained only ${yes.play.yards} yards but was a success (${signed(yes.epa!)} EPA)`, no && `${when(no)}, “${short(no.play.text, 70)}” gained ${no.play.yards} and was not (${signed(no.epa!)})`].filter(Boolean);
+      const yes = rows.find((r) => r.success === true && (r.gain ?? 99) <= 4);
+      const no = rows.find((r) => r.success === false && (r.gain ?? 0) >= 4);
+      const parts = [yes && `${when(yes)}, “${short(yes.play.text, 70)}” gained only ${yes.gain} yards but was a success (${signed(yes.epa!)} EPA)`, no && `${when(no)}, “${short(no.play.text, 70)}” gained ${no.gain} and was not (${signed(no.epa!)})`].filter(Boolean);
       return {
         title: "Success rate",
         what: "The share of an offense's plays that left it better off than before the snap. It rewards staying on schedule, and one long play cannot inflate it the way it inflates yards per play.",
@@ -101,7 +102,7 @@ export function explain(id: StatId, view: GameView | null, a: Analysis | null): 
     case "explosive": {
       const best = extreme(
         rows.filter((r) => r.explosive),
-        (r) => r.play.yards,
+        (r) => r.gain,
         1,
       );
       return {
