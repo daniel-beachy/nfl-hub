@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { TeamId } from "../../../../shared/teams.ts";
 import type { BoxPlayerGroup } from "../../lib/espn/game.ts";
 import type { GameView } from "../../lib/espn/timeshift.ts";
-import { periodLabel } from "../../lib/periods.ts";
+import { periodLabel, waitText } from "../../lib/periods.ts";
 import { Badge, Card, Notice, Segmented } from "../../ui/primitives.tsx";
 import { usePlayerLinks, type PlayerLinks } from "../players/links.ts";
 import { pct, playerEpa, playText, signed, type Analysis, type PlayRow, type TeamSummary } from "./analysis.ts";
@@ -203,7 +203,7 @@ export function BoxScore({ view, analysis }: { view: GameView; analysis: Analysi
       flush
     >
       <div data-testid="box">
-        {view.box.state === "syncing" && <Notice title={`Box score syncing, ${view.box.seconds} s`}>It appears once the page has one from as far back as your delay.</Notice>}
+        {view.box.state === "syncing" && <Notice title={`Box score syncing, ${waitText(view.box.seconds)}`}>It appears once the page has one from as far back as your delay.</Notice>}
         {view.box.state === "none" && <Notice title="No box score yet">ESPN has not sent one for this moment of the game. In a replay it arrives with the final whistle.</Notice>}
         {box && (
           <>

@@ -104,7 +104,7 @@ test.describe("slate (M2-5)", () => {
 test.describe("game page (M2-6)", () => {
   test("with a delay, every part of the page and the tab title stay at the delayed moment", async ({ page }) => {
     await open(page, "/game/401873063?replay=401873063&speed=90&from=2700", { liveDelaySeconds: 300, liveDelayOn: true });
-    await expect(page.getByTestId("delay")).toContainText("Delayed 300 s");
+    await expect(page.getByTestId("delay")).toContainText("Delayed 5:00");
     await expect(page.locator("[data-play]").first()).toBeVisible();
     await expect(page.getByTestId("wp-chart")).toBeVisible();
     await expect(page.getByTestId("compare")).toContainText("EPA per play");
