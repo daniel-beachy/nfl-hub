@@ -50,6 +50,7 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-28 01:17 UTC | done | S2 | Report only: docs/qa/2026-12-28-M1.md, 18 findings: 1 blocker (week 15's odds were captured three minutes before the Monday game, so every source but the Hub Model leaves it out), 10 majors, 6 minor, 1 polish. Today's odds, seeds and records since 2020, leaders and awards agree with ESPN and the markets; all 4,734 imported values equal the old tracker's. Not checked: most of Bovada's own page (feed empty), Safari, Firefox, real phones. Subagents: 2 Opus
 2026-12-28 01:17 UTC | lock | S4
 2026-12-28 01:55 UTC | done | S4 | Live, workflow green. The blocker, all ten majors and the minors of docs/qa/2026-12-28-M1.md are fixed, except that a tie at tenth place among the stat leaders is still cut. Week 15 is now taken after its Monday game; the buttons under a chart hold the newest numbers and say of which day; the bookmakers' margin no longer comes back when they drop eliminated teams. The page fixes have browser tests that fail on the old code. One push had red checks: the standings were too wide in another system font; fixed in the next push and tried with seven font settings. Looked at 1440, 1280, 1024 and 375 px, mostly dark, some light. Next is S3, which must be done by a run that wrote none of L1 to L5; this one stopped to leave it a fresh start. Not tried on a real phone, Safari or Firefox. Subagents: none
+2026-12-28 02:06 UTC | lock | S3
 
 ## For the owner
 
