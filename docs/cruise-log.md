@@ -25,6 +25,13 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-27 12:25 UTC | lock | P11
 2026-12-27 13:12 UTC | done | P11 | 20 of the 22 findings in docs/qa/2026-12-27-M3.md fixed, both blockers and all five majors among them; live and looked at. Targets and runs now go by the league's player ids (David and Duke Johnson, 2020), and a touchdown after a lateral is no longer the first receiver's. Left: load time beyond the player page (12) and a floor for early weeks (20), plus three small points of 22. The spoiler test that failed now and then under load was a race in the test, on older code too; it is stricter now and passed 60 of 60. During the work one push went to main with that test failing; the cause was found and fixed in the next push. The run that wrote the report also fixed it. Not tried on a real phone, Safari or Firefox. Subagents: none
 2026-12-28 00:06 UTC | lock | B1
+2026-12-28 00:20 UTC | done | B1 | Turnovers come from the play's own description, so a blocked kick is none and a fumbled return is charged to the returning team: equal to the box score for every team in 184 real games (45 of 362 were off before).
+2026-12-28 00:20 UTC | done | B2 | The try after a touchdown is left out before a play is read as run or pass; a play that was wiped out ("No Play") is no longer counted, and a fumbled punt return stays a punt. The pipeline shares this, so tonight's validation numbers in docs/LIVE-MODEL.md may move; not re-run here (needs nflverse).
+2026-12-28 00:20 UTC | done | B3 | Yards per play uses the box score's own plays and yards when the viewer has one, else gains read from the plays without penalty yards: exact for two teams in three, 1.5 yards off on average.
+2026-12-28 00:20 UTC | done | B4 | One period label everywhere; the 40-40 game shows no Q5 (e2e/live-special.spec.ts).
+2026-12-28 00:20 UTC | done | B5 | Cancelled and postponed games keep ESPN's word, have no score and stand under "Not played". Seen on the real Buffalo at Cincinnati game of 2022 at 1440 and 375 px.
+2026-12-28 00:20 UTC | done | B7 | A play without a time takes that of the play before it, so all four fixture games end in a replay. Also: the Outlook browser test counted lines before they were drawn and failed once; it now waits for them. Not tried on a real phone, Safari or Firefox. Subagents: none
+2026-12-28 00:20 UTC | lock | B6
 
 ## For the owner
 
