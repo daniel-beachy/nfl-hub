@@ -57,6 +57,19 @@ describe("the story of a finished game (L2)", () => {
     expect(a.swings.filter((r) => /timeout|end|kneel/i.test(r.play.type) || /kneels/.test(r.play.text))).toEqual([]);
   });
 
+  it("a winner that never trailed but let a big lead go: the lead is in it", () => {
+    // Made-up scores on a real game's plays: 14-0, 14-14, 21-14.
+    const { view } = load("401772984");
+    const plays = view.plays.map((p, i) => ({ ...p, homeScore: i < 20 ? 0 : i < 100 ? 14 : 21, awayScore: i < 60 ? 0 : 14 }));
+    const v = { ...view, plays, score: { home: 21, away: 14 } };
+    const at = (i: number) => `Q${plays[i]!.period} ${plays[i]!.clock}`;
+    expect(storyOf(v, analyze(v, table))!.lines[0]).toBe(`They led by as many as 14 (${at(20)}), let the 49ers draw level, and went ahead for good at ${at(100)}.`);
+    // Seven points are no story.
+    const small = plays.map((p) => ({ ...p, homeScore: Math.max(0, p.homeScore - 7), awayScore: Math.max(0, p.awayScore - 7) }));
+    const w = { ...v, plays: small, score: { home: 14, away: 7 } };
+    expect(storyOf(w, analyze(w, table))!.lines[0]).toMatch(/^They never trailed/);
+  });
+
   it("says nothing before the viewer has seen the end", () => {
     const full = load("401772795").view;
     const { story, a, view } = load("401772795", full.plays.at(-1)!.at - 1);

@@ -15,7 +15,9 @@ export function Retrying({ health }: { health: Health }) {
 }
 
 const KICKOFF = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-export const kickoffText = (ms: number) => KICKOFF.format(ms);
+/** While no time is set ESPN sends midnight in New York, so the day is read there. */
+const DAY = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "America/New_York" });
+export const kickoffText = (ms: number, timeSet = true) => (timeSet ? KICKOFF.format(ms) : `${DAY.format(ms)}, time not set`);
 
 /** The NFL season a game belongs to: January and February games close the season before. */
 export function seasonOf(kickoff: number): number {

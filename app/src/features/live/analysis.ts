@@ -1,10 +1,10 @@
 import { classify, estimateEpa, type PlayEpa, type PlayKind } from "../../../../shared/epa.ts";
 import type { EpTable } from "../../../../shared/ep.ts";
 import { matchable, matchOfficial, readRow, type OfficialGame, type OfficialPlay } from "../../../../shared/official.ts";
-import type { TeamId } from "../../../../shared/teams.ts";
+import { teamFromGamebook, type TeamId } from "../../../../shared/teams.ts";
 import type { BoxPlayerGroup, LivePlay } from "../../lib/espn/game.ts";
 import type { DriveView, GameView } from "../../lib/espn/timeshift.ts";
-import { gainOn, giveaways } from "./ruling.ts";
+import { gainOn, giveaways, ruling } from "./ruling.ts";
 
 // Everything the game page shows beyond ESPN's own numbers, derived from a delayed view
 // (plan 9.3) and nothing else, so it can never be ahead of the viewer. Pure; tested in
@@ -121,6 +121,13 @@ const isTouchdown = (p: LivePlay, prev: LivePlay | undefined, offenseIsHome: boo
   return pts >= 6;
 };
 
+/** ESPN's own third downs ("6-15": converted, tried), from the box score the viewer has. */
+function boxThirds(view: GameView, team: TeamId): { att: number; conv: number } | null {
+  const value = view.box.state === "ok" ? view.box.box.teams.find((t) => t.team === team)?.stats.find((s) => s.name === "thirdDownEff")?.value : undefined;
+  const m = /^(\d+)-(\d+)$/.exec(value ?? "");
+  return m ? { conv: Number(m[1]), att: Number(m[2]) } : null;
+}
+
 /** ESPN's own total plays and yards for a team, from the box score the viewer has. */
 function boxTotals(view: GameView, team: TeamId): { plays: number; yards: number } | null {
   const stats = view.box.state === "ok" ? view.box.box.teams.find((t) => t.team === team)?.stats : undefined;
@@ -132,6 +139,9 @@ function boxTotals(view: GameView, team: TeamId): { plays: number; yards: number
   const yards = read("totalYards");
   return plays === null || yards === null ? null : { plays, yards };
 }
+
+/** Whether a first down came from the defense's foul after a play that fell short: no conversion in a box score. */
+const byPenalty = (r: PlayRow, team: TeamId) => (r.gain ?? 0) < (r.play.start.distance ?? 0) && [...ruling(r.play.text).matchAll(/\bpenalty on ([A-Z]{2,3})\b/gi)].some((m) => teamFromGamebook(m[1]!)?.id !== team);
 
 function summarize(team: TeamId, rows: readonly PlayRow[], view: GameView, hasEpa: boolean): TeamSummary {
   const own = rows.filter((r) => r.counts && r.offense === team);
@@ -147,7 +157,7 @@ function summarize(team: TeamId, rows: readonly PlayRow[], view: GameView, hasEp
     if (r.gain === null || r.offense !== team || r.play.start.down !== 3) return;
     third.att++;
     const prev = rows[i - 1]?.play;
-    if (isTouchdown(r.play, prev, team === view.home) || (r.play.end.team === team && r.play.end.down === 1)) third.conv++;
+    if (isTouchdown(r.play, prev, team === view.home) || (r.play.end.team === team && r.play.end.down === 1 && !byPenalty(r, team))) third.conv++;
   });
   return {
     team,
@@ -161,7 +171,7 @@ function summarize(team: TeamId, rows: readonly PlayRow[], view: GameView, hasEp
     passEpa: per(passes),
     carries: own.filter((r) => r.kind === "rush").length,
     rushEpa: per(rushes),
-    thirdDowns: third,
+    thirdDowns: boxThirds(view, team) ?? third,
     explosive: own.filter((r) => r.explosive).length,
     turnovers: rows.reduce((n, r) => n + r.giveaways.filter((t) => t === team).length, 0),
   };
@@ -409,8 +419,11 @@ export function playerEpa(rows: readonly PlayRow[], groups: readonly BoxPlayerGr
 
 // --- Formatting ------------------------------------------------------------------------
 
-export const signed = (v: number, digits = 2) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(digits)}`;
+export const signed = (v: number, digits = 2) => {
+  const size = Math.abs(v).toFixed(digits);
+  return `${Number(size) === 0 ? "" : v > 0 ? "+" : "−"}${size}`;
+};
 export const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** ESPN's text, with the space it sometimes drops between sentences ("SUCCEEDS.PENALTY") put back. */
-export const playText = (p: Pick<LivePlay, "text" | "type">) => (p.text || p.type).replace(/\.(?=[A-Z]{2})/g, ". ").replace(/\s+/g, " ").trim();
+/** ESPN's text, with the space it sometimes drops between sentences ("SUCCEEDS.PENALTY") put back, and without the clock older games start it with: it stands beside the text already. */
+export const playText = (p: Pick<LivePlay, "text" | "type">) => (p.text || p.type).replace(/^\s*\(\d{0,2}:\d{2}\)\s*(?=\S)/, "").replace(/\.(?=[A-Z]{2})/g, ". ").replace(/\s+/g, " ").trim();

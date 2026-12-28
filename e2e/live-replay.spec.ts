@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { scoreAt, type FixturePlay } from "./truth.ts";
 
 // M2-4 done-when: `?replay=` works in the browser. The finished game is the committed
 // fixture (a real ESPN summary, SF 46 at DAL 40), answered in place of ESPN, so the whole
 // path runs: fetch, validation, the feed's polling and the page.
 
 const body = readFileSync(join(import.meta.dirname, "../app/src/lib/espn/fixtures/summary-401873063.json"), "utf8");
-const plays = (JSON.parse(body) as { drives: { previous: { plays: { id: string; wallclock: string; homeScore: number; awayScore: number }[] }[] } }).drives.previous.flatMap((d) => d.plays);
+const plays = (JSON.parse(body) as { drives: { previous: { plays: FixturePlay[] }[] } }).drives.previous.flatMap((d) => d.plays);
 
 async function open(page: Page, hash: string) {
   page.on("pageerror", (err) => {
@@ -85,7 +86,7 @@ test("with a delay, the page is exactly the game as it stood that long ago", asy
     // The truth at the page's own cutoff, from the fixture.
     const visible = plays.filter((p) => Date.parse(p.wallclock) <= now.cutoff);
     const truth = visible.at(-1)!;
-    expect(now).toMatchObject({ last: truth.id, first: truth.id, score: `${truth.awayScore}–${truth.homeScore}`, state: "in" });
+    expect(now).toMatchObject({ last: truth.id, first: truth.id, score: scoreAt(plays, now.cutoff), state: "in" });
     // The feed already holds later plays (240 game seconds of them); none is on the page.
     expect(plays.length).toBeGreaterThan(visible.length + 2);
     const ids = await page.locator("[data-play]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.play));

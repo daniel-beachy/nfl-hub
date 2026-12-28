@@ -26,6 +26,9 @@ interface Moment {
 const at = (p: { period: number; clock: string }) => `${periodLabel(p.period)} ${p.clock}`;
 const the = (t: TeamId) => `The ${getTeam(t).nickname}`;
 
+/** A lead this big that got away is part of the story. */
+const BIG_LEAD = 10;
+
 /** Null until the game is final for the viewer. */
 export function storyOf(view: GameView, a: Analysis): Story | null {
   if (view.status !== "final" || !view.score || a.result === null) return null;
@@ -52,8 +55,13 @@ export function storyOf(view: GameView, a: Analysis): Story | null {
   const behind = most(loser);
   const forGood = moments[moments.findLastIndex((m) => leaderOf(m) !== winner) + 1];
   const deepest = moments.find((m) => (loser === view.home ? m.home - m.away : m.away - m.home) === behind);
+  // Never behind, but a big lead was gone before the last time they went ahead.
+  const lead = (m: Moment) => (winner === view.home ? m.home - m.away : m.away - m.home);
+  const top = moments.slice(0, moments.findLastIndex((m) => leaderOf(m) !== winner) + 1).reduce<Moment | null>((b, m) => (lead(m) > (b ? lead(b) : 0) ? m : b), null);
+  const lostLead = top && lead(top) >= BIG_LEAD ? { by: lead(top), when: top.when } : null;
   const lines: string[] = [];
   if (behind > 0 && forGood) lines.push(`They trailed by ${behind > 1 ? "as many as " : ""}${behind} (${deepest!.when}) and went ahead for good at ${forGood.when}.`);
+  else if (forGood && lostLead) lines.push(`They led by as many as ${lostLead.by} (${lostLead.when}), let the ${getTeam(loser).nickname} draw level, and went ahead for good at ${forGood.when}.`);
   else if (forGood) lines.push(`They never trailed, and led for good from ${forGood.when}.`);
   if (changed) lines.push(changed);
   const chances = a.wp.map((p) => ({ chance: a.result === 1 ? p.wp : 1 - p.wp, row: p.row }));

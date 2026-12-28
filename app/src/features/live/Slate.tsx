@@ -54,8 +54,13 @@ export function Slate() {
         {panel.open && <DelayPanel onDone={panel.close} />}
         <Retrying health={slateHealth} />
         {!slate && slateHealth.status === "loading" && <Notice title="Loading games" />}
-        {!slate && slateHealth.status === "retrying" && !slateHealth.lastOkAt && <Notice title="ESPN not responding" tone="warn">{slateHealth.error}</Notice>}
-        {slate && slate.games.length === 0 && <Notice title="No games this week">{chosen ? "ESPN lists no games for this week." : "ESPN lists no games right now. Check back closer to kickoff."}</Notice>}
+        {!slate && slateHealth.status === "retrying" && !slateHealth.lastOkAt && <Notice title="ESPN not responding" tone="warn">The page keeps trying by itself.</Notice>}
+        {slate && slate.undecided > 0 && (
+          <Notice title={slate.games.length ? "Some teams are not known yet" : "The teams are not known yet"}>
+            {slate.undecided} {slate.undecided === 1 ? "game" : "games"} this week {slate.undecided === 1 ? "waits" : "wait"} for earlier results.
+          </Notice>
+        )}
+        {slate && slate.games.length === 0 && slate.undecided === 0 && <Notice title="No games this week">{chosen ? "ESPN lists no games for this week." : "ESPN lists no games right now. Check back closer to kickoff."}</Notice>}
         {slate?.syncingSeconds != null && (
           <Notice title={`Syncing · ${waitText(slate.syncingSeconds)} left`}>Games in progress appear once the page has scores from as far back as your delay.</Notice>
         )}
@@ -148,7 +153,9 @@ function statusText(g: SlateGameView): string {
   if (g.syncing) return "Syncing";
   const off = notPlayed(g.detail);
   if (off) return off;
-  if (g.state === "pre") return kickoffText(g.kickoff);
+  if (g.state === "pre") return kickoffText(g.kickoff, g.timeSet);
+  // Rare, and ESPN's word says more than a clock or "Final".
+  if (g.detail && /delay|suspend|forfeit/i.test(g.detail)) return g.detail;
   if (g.state === "post") return g.detail && /final/i.test(g.detail) ? g.detail : "Final";
   if (g.detail && /half/i.test(g.detail)) return g.detail;
   return g.period ? `${periodLabel(g.period)} ${g.clock ?? ""}`.trim() : "Under way";

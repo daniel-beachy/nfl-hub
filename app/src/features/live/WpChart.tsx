@@ -1,6 +1,6 @@
 import { scaleLinear } from "d3-scale";
 import { area, line } from "d3-shape";
-import { useId, useState, type PointerEvent, type ReactNode } from "react";
+import { useId, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { GameView } from "../../lib/espn/timeshift.ts";
 import { periodLabel } from "../../lib/periods.ts";
 import { Card } from "../../ui/primitives.tsx";
@@ -54,6 +54,13 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
     for (let i = 0; i < pts.length; i++) if (Math.abs(x(pts[i]!.elapsed) - px) <= Math.abs(x(pts[best]!.elapsed) - px)) best = i;
     setHover(best);
   };
+  // The arrow keys step from play to play, starting at the newest.
+  const onKey = (e: KeyboardEvent) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1, Home: -pts.length, End: pts.length }[e.key];
+    if (by === undefined || !pts.length) return;
+    e.preventDefault();
+    setHover((i) => Math.min(pts.length - 1, Math.max(0, i === null ? pts.length - 1 : i + by)));
+  };
   const h = hover !== null ? pts[hover] : undefined;
 
   return (
@@ -72,7 +79,7 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
           </h3>
         </div>
       )}
-      <div ref={ref} className={css.wpChart} style={{ height: H }} data-testid="wp-chart" data-points={pts.length}>
+      <div ref={ref} className={css.wpChart} style={{ height: H }} data-testid="wp-chart" data-points={pts.length} tabIndex={0} role="group" aria-label="Win probability, play by play: use the left and right arrow keys" onKeyDown={onKey}>
         {width > 0 && (
           <svg width={width} height={H} role="img" aria-label={story ? `Win probability chart, ending ${story.winner ? `with ${story.winner} winning` : "level"}` : last ? `Win probability chart: ${view.home} ${Math.round(last.wp * 100)}% to win after the latest play shown` : "Win probability chart"}>
             <defs>
@@ -148,7 +155,7 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
             {playText(h.row.play)}
           </>
         ) : (
-          <span className={css.meta}>Tap the chart to read any play.</span>
+          <span className={css.meta}>Tap the chart, or use the arrow keys, to read any play.</span>
         )}
       </div>
       {!story && swings.length > 0 && <Swings view={view} swings={swings} title={<>What mattered: <Explain stat="wpa">biggest swings</Explain></>} />}

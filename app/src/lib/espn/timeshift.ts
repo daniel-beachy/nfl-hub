@@ -60,6 +60,10 @@ export interface GameView {
   home: LiveGame["home"];
   away: LiveGame["away"];
   kickoff: number;
+  /** False while the league has not set a time. */
+  timeSet: boolean;
+  /** Changes with every copy fetched: ESPN also corrects plays it has already sent. */
+  copy: number;
   neutral: boolean;
   status: "pre" | "in" | "final";
   /** ESPN's word for a game that was called off before a play ("Canceled", "Postponed"): no score then. */
@@ -102,7 +106,7 @@ export function viewAt(game: LiveGame, cutoff: number, boxHistory: Stamped<LiveB
   if (trying) plays[plays.length - 1] = beforeTry(newest, plays.at(-2));
   const all = plays.length === game.plays.length && !trying;
   const last = plays.at(-1);
-  const base = { id: game.id, home: game.home, away: game.away, kickoff: game.kickoff, neutral: game.neutral, dropped: game.dropped, off: game.plays.length ? null : game.off };
+  const base = { id: game.id, home: game.home, away: game.away, kickoff: game.kickoff, timeSet: game.timeSet, copy: game.fetchedAt, neutral: game.neutral, dropped: game.dropped, off: game.plays.length ? null : game.off };
 
   // Called off without a play: there is nothing to spoil and nothing to show.
   if (base.off) return { ...base, status: "final", score: null, period: null, clock: null, situation: null, plays: [], drives: [], box: { state: "none" } };
@@ -173,6 +177,8 @@ export interface SlateView {
   seasonType: number | null;
   week: number | null;
   games: SlateGameView[];
+  /** Games whose teams are not known yet; not in `games`. */
+  undecided: number;
   /** Seconds until the withheld games can be shown; null when none is withheld. */
   syncingSeconds: number | null;
 }
@@ -190,7 +196,7 @@ export function slateAt(history: Stamped<LiveSlate>[], cutoff: number): SlateVie
     syncing = true;
     return { id: g.id, kickoff: g.kickoff, neutral: g.neutral, home: g.home, away: g.away, state: "in", score: null, period: null, clock: null, detail: null, situation: null, syncing: true };
   });
-  return { season: newest.season, seasonType: newest.seasonType, week: newest.week, games, syncingSeconds: syncing ? Math.max(1, Math.ceil((history[0]!.at - cutoff) / 1000)) : null };
+  return { season: newest.season, seasonType: newest.seasonType, week: newest.week, games, undecided: newest.undecided ?? 0, syncingSeconds: syncing ? Math.max(1, Math.ceil((history[0]!.at - cutoff) / 1000)) : null };
 }
 
 /** For "Sync to my TV": the delay that makes `play` the newest one visible right now. */

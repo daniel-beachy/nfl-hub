@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { LiveFeed } from "./feed.ts";
 import { normalizeScoreboard, normalizeSummary, settledScores } from "./game.ts";
 import { Poller, type PollerEnv } from "./poller.ts";
-import { parseScoreboard, parseSummary, type EspnSummary } from "./schemas.ts";
+import { parseScoreboard, parseSummary, type EspnScoreboard, type EspnSummary } from "./schemas.ts";
 import { espnSource, fetchJson, LiveFetchError, type LiveSource, type WeekQuery } from "./source.ts";
 
 // Fixtures are real ESPN responses recorded 2026-11-16 with `npm run live-fixture`:
@@ -207,6 +207,16 @@ describe("scoreboard", () => {
     expect(slate.games.find((g) => g.id === "401873063")).toMatchObject({ home: "DAL", away: "SF", state: "post", score: { home: 40, away: 46 }, detail: "Final", situation: null });
     // Not started: no score, whatever ESPN's "0" says.
     expect(slate.games.at(-1)).toMatchObject({ home: "BAL", away: "LAC", state: "pre", score: null });
+  });
+
+  it("counts games whose teams are not known yet apart from what it cannot read, and says when no time is set", async () => {
+    const raw = clone(load(BOARD)) as { events: { competitions: { timeValid?: boolean; competitors: { team: { id: string } }[] }[] }[] };
+    raw.events[0]!.competitions[0]!.timeValid = false;
+    const whole = normalizeScoreboard((parseScoreboard(raw) as { value: EspnScoreboard }).value, 0);
+    expect(whole.games.filter((g) => g.timeSet === false)).toHaveLength(1);
+    // The Wild Card week in December: every team is ESPN's stand-in.
+    for (const e of raw.events) e.competitions[0]!.competitors.forEach((c, i) => (c.team.id = String(-1 - i)));
+    expect(normalizeScoreboard((parseScoreboard(raw) as { value: EspnScoreboard }).value, 0)).toMatchObject({ games: [], dropped: 0, undecided: raw.events.length });
   });
 
   it("keeps the readable games and counts the rest", () => {
@@ -412,6 +422,27 @@ describe("feed", () => {
 
     feed.openGame(null);
     expect(feed.getState()).toMatchObject({ gameId: null, game: null });
+    feed.stop();
+  });
+
+  it("a game left for the slate and opened again keeps its box scores, another game starts fresh", async () => {
+    const { feed, advance } = setup();
+    feed.start();
+    feed.openGame("401873063");
+    await settle();
+    const first = feed.getState().boxHistory;
+    expect(first).toHaveLength(1);
+    feed.openGame(null);
+    expect(feed.getState()).toMatchObject({ game: null, boxHistory: [] });
+    advance(30_000);
+    feed.openGame("401873063");
+    expect(feed.getState().game).toBeNull();
+    expect(feed.getState().boxHistory).toEqual(first);
+    await settle();
+    // The same box score, so it keeps the time it was first fetched.
+    expect(feed.getState().boxHistory[0]!.at).toBe(first[0]!.at);
+    feed.openGame("401873065");
+    expect(feed.getState().boxHistory).toEqual([]);
     feed.stop();
   });
 

@@ -8,7 +8,7 @@ import { normalizeSummary } from "../../lib/espn/game.ts";
 import { summaryAt } from "../../lib/espn/replay.ts";
 import { parseSummary } from "../../lib/espn/schemas.ts";
 import { viewAt } from "../../lib/espn/timeshift.ts";
-import { analyze, elapsedAt, playerEpa, sameName, shortNames } from "./analysis.ts";
+import { analyze, elapsedAt, playerEpa, sameName, shortNames, signed } from "./analysis.ts";
 import { explain, type StatId } from "./explainers.ts";
 
 // The game page's numbers, on the real fixture game (SF 46 at DAL 40) with the real
@@ -92,6 +92,10 @@ describe.each(["401772718", "401772795", "401772921", "401873063"])("against the
   const withBox = analyze(v, table);
   // What a delayed viewer without a box score gets: everything from the plays.
   const without = analyze({ ...v, box: { state: "none" } }, table);
+
+  it("has the same third downs, with and without the box score", () => {
+    for (const a of [withBox, without]) for (const side of ["home", "away"] as const) expect(`${a.teams[side].thirdDowns.conv}-${a.teams[side].thirdDowns.att}`, v[side]).toBe(stat(v[side], "thirdDownEff"));
+  });
 
   it("has the same turnovers", () => {
     for (const side of ["home", "away"] as const) {
@@ -293,6 +297,26 @@ describe("drives on the field (L1)", () => {
     expect(n).toBeGreaterThan(90);
     // ESPN measures a lost fumble to where it was recovered.
     expect(off).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("third downs", () => {
+  it("a first down by the defense's foul, after a play that fell short, is no conversion", () => {
+    const base = viewAt(normalizeSummary(full, Date.now())!, Infinity);
+    const i = base.plays.findIndex((p) => p.type === "Rush" && p.start.down === 1 && p.start.team === base.away);
+    const with3rd = (text: string) => {
+      const p = base.plays[i]!;
+      const plays = [{ ...p, text, start: { ...p.start, down: 3, distance: 7 }, end: { ...p.end, team: base.away, down: 1 } }];
+      return analyze({ ...base, plays, drives: [], box: { state: "none" } }, null).teams.away.thirdDowns;
+    };
+    expect(with3rd("B.Corum up the middle to LV 8 for 3 yards (T.Stukes).PENALTY on LV-T.Stukes, Horse Collar Tackle, 4 yards, enforced at LV 8.")).toEqual({ att: 1, conv: 0 });
+    expect(with3rd("B.Corum up the middle to LV 8 for 7 yards (T.Stukes).PENALTY on LV-T.Stukes, Horse Collar Tackle, 4 yards, enforced at LV 8.")).toEqual({ att: 1, conv: 1 });
+  });
+});
+
+describe("signed", () => {
+  it("has no minus zero", () => {
+    expect([signed(-0.004), signed(0.004), signed(-0.006), signed(0.31, 1)]).toEqual(["0.00", "0.00", "−0.01", "+0.3"]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { getTeam, type TeamId } from "../../../../shared/teams.ts";
 import type { GameView } from "../../lib/espn/timeshift.ts";
@@ -30,7 +30,7 @@ function between(v: GameView): boolean {
 }
 
 function statusText(v: GameView): string {
-  if (v.status === "pre") return `Kickoff ${kickoffText(v.kickoff)}`;
+  if (v.status === "pre") return `Kickoff ${kickoffText(v.kickoff, v.timeSet)}`;
   if (v.off) return v.off;
   if (v.status === "final") return v.period && v.period > 4 ? "Final (OT)" : "Final";
   if (!v.period) return "Under way";
@@ -56,12 +56,16 @@ export function Game() {
     return () => feed.openGame(null);
   }, [feed, id]);
 
-  // Analysis is redone only when a new play becomes visible or a file arrives. A final
-  // game waits for the official file (or its absence) so the numbers do not switch under the reader.
-  const lastId = view?.plays.at(-1)?.id;
-  const playCount = view?.plays.length ?? 0;
-  const ready = view && table !== undefined && (!final || official !== undefined);
-  const analysis = useMemo(() => (ready ? analyze(view, table, official ?? null) : null), [view?.id, lastId, playCount, table, official, view?.status, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Analysis is redone only when a new play becomes visible, a new copy or a file arrives, or
+  // the try of a touchdown is let through. A final game waits for the official file (or its
+  // absence) so the numbers do not switch under the reader; not when it ended while he was
+  // watching, because then the page would go blank and lose his place.
+  const [watched, setWatched] = useState<string | null>(null);
+  if (view?.status === "in" && watched !== view.id) setWatched(view.id);
+  const last = view?.plays.at(-1);
+  const box = view?.box.state === "ok" ? view.box.box : null;
+  const ready = view && table !== undefined && (!final || official !== undefined || watched === view.id);
+  const analysis = useMemo(() => (ready ? analyze(view, table, official ?? null) : null), [view?.id, view?.copy, last?.id, last?.text, view?.plays.length, box, table, official, view?.status, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const title = view ? `${view.away} ${view.score ? `${view.score.away}–${view.score.home}` : "at"} ${view.home}${view.status === "pre" ? "" : ` · ${statusText(view)}`}` : "Game";
   useDocumentTitle(title);
@@ -79,7 +83,7 @@ export function Game() {
         {panel.open && <DelayPanel onDone={panel.close} />}
         <Retrying health={gameHealth} />
         {!view && gameHealth.status === "loading" && <Notice title="Loading game" />}
-        {!view && gameHealth.status === "retrying" && <Notice title="This game could not be loaded" tone="warn">{gameHealth.error}</Notice>}
+        {!view && gameHealth.status === "retrying" && <Unavailable error={gameHealth.error} />}
         {view && (
           <Matchup away={view.away} home={view.home}>
             <Header view={view} cutoff={cutoff} hub={hub} analysis={analysis} />
@@ -102,6 +106,16 @@ export function Game() {
         )}
       </div>
     </ExplainProvider>
+  );
+}
+
+/** Nothing to show for this address: say which of the two it is, in plain words. */
+function Unavailable({ error }: { error: string | null }) {
+  const unknown = /^HTTP 4(00|04)$/.test(error ?? "");
+  return unknown ? (
+    <Notice title="ESPN has no game at this address" tone="warn">Pick a game from “All games”.</Notice>
+  ) : (
+    <Notice title="ESPN did not send this game" tone="warn">The page keeps trying by itself.</Notice>
   );
 }
 
