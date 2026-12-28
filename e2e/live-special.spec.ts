@@ -106,8 +106,7 @@ test("a cancelled and a postponed game show ESPN's word, no score, and are not f
 test("drives lie on one field, to scale, both ways, and open their plays (L3)", async ({ page }) => {
   await open(page, "/game/401772873");
   const rows = page.locator("[data-drive]");
-  const count = await rows.count();
-  expect(count).toBeGreaterThan(18);
+  await expect(rows.nth(18)).toBeVisible();
   // Every bar sits where its yards say, in the same column on every row.
   const bars = await rows.evaluateAll((els) =>
     els.flatMap((el) => {

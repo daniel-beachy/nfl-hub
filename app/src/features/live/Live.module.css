@@ -543,7 +543,7 @@
 }
 .driveRow {
   display: grid;
-  grid-template-columns: 3.1rem minmax(0, 1fr) 5.4rem;
+  grid-template-columns: 3.5rem minmax(0, 1fr) 5.2rem;
   gap: var(--space-2);
   align-items: stretch;
   width: 100%;
@@ -555,11 +555,10 @@
   font-size: var(--text-xs);
   text-align: left;
 }
-@media (min-width: 40rem) {
-  .driveRow {
-    grid-template-columns: 4.5rem minmax(0, 1fr) 9.5rem;
-    padding: 0 var(--space-4);
-  }
+/* By the card's own width: beside the play feed it is narrow on a wide screen too. */
+.driveField[data-wide="true"] .driveRow {
+  grid-template-columns: 4.5rem minmax(0, 1fr) 9.5rem;
+  padding: 0 var(--space-4);
 }
 button.driveRow {
   min-height: 2.75rem;
@@ -580,6 +579,9 @@ button.driveRow:focus-visible {
   min-width: 0;
   padding: 0.3rem 0;
   line-height: 1.25;
+}
+.driveTime {
+  white-space: nowrap;
 }
 .driveCell strong {
   font-weight: 650;
@@ -607,6 +609,7 @@ button.driveRow:focus-visible {
 }
 .driveEnds {
   min-height: 1.35rem;
+  overflow: visible;
 }
 .driveEnds span {
   position: absolute;

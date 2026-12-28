@@ -58,7 +58,8 @@ export function Drives({ view, analysis }: { view: GameView; analysis: Analysis 
   const [ref, width] = useWidth();
   const final = view.status === "final";
   const drives = final ? analysis.drives : [...analysis.drives].reverse();
-  const numbers = width < 420 ? [20, 50, 80] : [10, 20, 30, 40, 50, 60, 70, 80, 90];
+  const wide = width >= 420;
+  const numbers = !wide ? [20, 50, 80] : [10, 20, 30, 40, 50, 60, 70, 80, 90];
   const rowOf = new Map(analysis.rows.map((r) => [r.play.id, r]));
   return (
     <Card title="Drives" flush>
@@ -73,76 +74,78 @@ export function Drives({ view, analysis }: { view: GameView; analysis: Analysis 
           </span>
         ))}
       </div>
-      <div ref={ref} className={css.driveRow} aria-hidden="true">
-        <span />
-        <Turf view={view} className={css.driveEnds}>
-          <span style={{ left: share(-END_ZONE / 2) }}>
-            <b>{view.away}</b>
-          </span>
-          {numbers.map((y) => (
-            <span key={y} style={{ left: share(y) }}>
-              {paintedNumber(y)}
+      <div ref={ref} className={css.driveField} data-wide={wide}>
+        <div className={css.driveRow} aria-hidden="true">
+          <span />
+          <Turf view={view} className={css.driveEnds}>
+            <span style={{ left: share(-END_ZONE / 2) }}>
+              <b>{view.away}</b>
             </span>
-          ))}
-          <span style={{ left: share(100 + END_ZONE / 2) }}>
-            <b>{view.home}</b>
-          </span>
-        </Turf>
-        <span />
-      </div>
-      <ol className={css.list} data-testid="drives">
-        {drives.map((row) => {
-          const { drive, from, to, snaps } = row;
-          const first = drive.plays[0]!;
-          const last = drive.plays.at(-1)!;
-          const kind = driveKind(drive);
-          const right = drive.team !== view.home;
-          const expanded = open === drive.id;
-          const gained = from !== null && to !== null ? to - from : null;
-          return (
-            <li key={drive.id} data-drive={drive.id} data-over={drive.over} data-kind={kind}>
-              <button type="button" className={css.driveRow} aria-expanded={expanded} onClick={() => setOpen(expanded ? null : drive.id)}>
-                <span className={css.driveCell}>
-                  <TeamChip team={drive.team} />
-                  <span className={css.meta}>
-                    {periodLabel(first.period)} {first.clock}
-                  </span>
-                </span>
-                <Turf view={view}>
-                  <Bar row={row} right={right} />
-                </Turf>
-                <span className={css.driveCell}>
-                  {drive.over ? <strong data-lost={kind === "none"}>{resultText(drive.result)}</strong> : final ? null : <Badge tone="ok">In progress</Badge>}
-                  <span className={css.meta}>
-                    {width >= 420 && (drive.over && drive.description ? `${drive.description.replace(/, [\d:]+$/, "").replace(/ yards?$/, " yds")} · ` : `${snaps} ${snaps === 1 ? "play" : "plays"}${gained === null ? "" : `, ${gained} yds`} · `)}
-                    <span aria-label={`${view.away} ${last.awayScore}, ${view.home} ${last.homeScore}`}>
-                      {last.awayScore}–{last.homeScore}
+            {numbers.map((y) => (
+              <span key={y} style={{ left: share(y) }}>
+                {paintedNumber(y)}
+              </span>
+            ))}
+            <span style={{ left: share(100 + END_ZONE / 2) }}>
+              <b>{view.home}</b>
+            </span>
+          </Turf>
+          <span />
+        </div>
+        <ol className={css.list} data-testid="drives">
+          {drives.map((row) => {
+            const { drive, from, to, snaps } = row;
+            const first = drive.plays[0]!;
+            const last = drive.plays.at(-1)!;
+            const kind = driveKind(drive);
+            const right = drive.team !== view.home;
+            const expanded = open === drive.id;
+            const gained = from !== null && to !== null ? to - from : null;
+            return (
+              <li key={drive.id} data-drive={drive.id} data-over={drive.over} data-kind={kind}>
+                <button type="button" className={css.driveRow} aria-expanded={expanded} onClick={() => setOpen(expanded ? null : drive.id)}>
+                  <span className={css.driveCell}>
+                    <TeamChip team={drive.team} />
+                    <span className={`${css.meta} ${css.driveTime}`}>
+                      {periodLabel(first.period)} {first.clock}
                     </span>
                   </span>
-                </span>
-              </button>
-              {expanded && (
-                <ol className={css.drivePlays}>
-                  {drive.plays.map((p) => {
-                    const r = rowOf.get(p.id);
-                    return (
-                      <li key={p.id} data-play-ref={p.id}>
-                        <span className={css.meta}>
-                          {periodLabel(p.period)} {p.clock}
-                          {r && r.kind !== "none" && p.start.text ? ` · ${p.start.text}` : ""}
-                          {r && r.kind !== "none" && p.start.possessionText ? ` at ${p.start.possessionText}` : ""}
-                        </span>
-                        {r?.epa != null ? <span className={css.epa}>{signed(r.epa, 1)} EPA</span> : <span />}
-                        <span className={p.scoring ? css.playScoring : undefined}>{playText(p)}</span>
-                      </li>
-                    );
-                  })}
-                </ol>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+                  <Turf view={view}>
+                    <Bar row={row} right={right} />
+                  </Turf>
+                  <span className={css.driveCell}>
+                    {drive.over ? <strong data-lost={kind === "none"}>{resultText(drive.result)}</strong> : final ? null : <Badge tone="ok">In progress</Badge>}
+                    <span className={css.meta}>
+                      {wide && (drive.over && drive.description ? `${drive.description.replace(/, [\d:]+$/, "").replace(/ yards?$/, " yds")} · ` : `${snaps} ${snaps === 1 ? "play" : "plays"}${gained === null ? "" : `, ${gained} yds`} · `)}
+                      <span aria-label={`${view.away} ${last.awayScore}, ${view.home} ${last.homeScore}`}>
+                        {last.awayScore}–{last.homeScore}
+                      </span>
+                    </span>
+                  </span>
+                </button>
+                {expanded && (
+                  <ol className={css.drivePlays}>
+                    {drive.plays.map((p) => {
+                      const r = rowOf.get(p.id);
+                      return (
+                        <li key={p.id} data-play-ref={p.id}>
+                          <span className={css.meta}>
+                            {periodLabel(p.period)} {p.clock}
+                            {r && r.kind !== "none" && p.start.text ? ` · ${p.start.text}` : ""}
+                            {r && r.kind !== "none" && p.start.possessionText ? ` at ${p.start.possessionText}` : ""}
+                          </span>
+                          {r?.epa != null ? <span className={css.epa}>{signed(r.epa, 1)} EPA</span> : <span />}
+                          <span className={p.scoring ? css.playScoring : undefined}>{playText(p)}</span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </Card>
   );
 }
