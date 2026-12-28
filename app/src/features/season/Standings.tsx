@@ -8,6 +8,7 @@ import { formatPercent, formatWins } from "../../ui/chart/TeamMetricChart.tsx";
 import { shortDate } from "../../ui/chart/model.ts";
 import { Card, Grid, Notice } from "../../ui/primitives.tsx";
 import { teamColor } from "../../ui/theme.ts";
+import { POSTSEASON, regularWeeks } from "../live/slate.ts";
 import css from "./Standings.module.css";
 
 // Standings and playoff picture (plan 8.1): each team's record and seed if the season
@@ -24,7 +25,7 @@ const COLUMNS = [
   { key: "superBowl", label: "Super Bowl", title: "Win the Super Bowl", format: formatPercent },
 ] as const;
 
-function ConferenceTable({ conference, point, standings }: { conference: Conference; point: ModelPoint; standings: ModelStandings | null }) {
+function ConferenceTable({ conference, point, standings, decided }: { conference: Conference; point: ModelPoint; standings: ModelStandings | null; decided: boolean }) {
   const { theme, favoriteTeam } = usePrefs();
   const order = standings?.order[conference] ?? null;
   return (
@@ -39,7 +40,7 @@ function ConferenceTable({ conference, point, standings }: { conference: Confere
                   <th scope="col" title="Record: wins, losses (ties)">
                     W-L
                   </th>
-                  <th scope="col" title="Seed if the season ended today">
+                  <th scope="col" title={decided ? "Playoff seed" : "Seed if the season ended today"}>
                     Seed
                   </th>
                 </>
@@ -107,6 +108,28 @@ function RecordCells({ r, seed }: { r: ModelStandings["records"]["KC"]; seed: nu
   );
 }
 
+/**
+ * What the page says above the tables. Records and seeds are final after the last regular-season
+ * game, though the season goes on to the Super Bowl: nothing is "as if it ended today" any more.
+ */
+export function standingsNote(model: Pick<ModelSeason, "season" | "points" | "standings">): { decided: boolean; text: string } {
+  const point = model.points.at(-1)!;
+  const decided = point.phase === "postseason" || (point.phase === "regular" && point.gamesLeft === 0);
+  const over = Object.values(point.teams).some((t) => t.superBowl === 1);
+  const round = POSTSEASON[point.week - regularWeeks(model.season) - 1];
+  const stage = round ? `the ${round.label.toLowerCase()} round` : `week ${point.week}`;
+  const when = point.phase === "preseason" ? "before the season" : over ? "after the Super Bowl" : point.weekComplete ? `after ${stage}` : `with ${stage} under way`;
+  const odds = decided
+    ? `Odds from the Hub Model ${when}: the chance to win the Super Bowl. Wins, playoffs, division and 1 seed are settled.`
+    : `Odds from the Hub Model ${when}: the wins it projects, and the chance to make the playoffs, win the division, get the conference's 1 seed and win the Super Bowl.`;
+  return {
+    decided,
+    text: model.standings
+      ? `${decided ? "Final regular-season records and seeds" : `Records and seeds as of ${shortDate(model.standings.date)}, as if the season ended today`} (seeds 5 to 7 are wild cards). ${odds}`
+      : `Hub Model as of ${shortDate(point.date)}, ${when}. Each division is ordered by the chance to win it, then by playoff chance and wins.`,
+  };
+}
+
 export function Standings({ season }: { season: number }) {
   const [model, setModel] = useState<Loaded<ModelSeason> | null>(null);
   useEffect(() => {
@@ -119,18 +142,13 @@ export function Standings({ season }: { season: number }) {
   if (model.state !== "ok") return <Notice tone="bad" title="The hub model's forecast could not be loaded">{model.state === "missing" ? `Nothing has been published for ${season} yet.` : model.message}</Notice>;
   const point = model.data.points.at(-1)!;
   const standings = model.data.standings ?? null;
-  const over = Object.values(point.teams).some((t) => t.superBowl === 1);
-  const when = point.phase === "preseason" ? "before the season" : over ? "after the Super Bowl" : point.weekComplete ? `after week ${point.week}` : `with week ${point.week} under way`;
+  const note = standingsNote(model.data);
   return (
     <>
-      <p className={css.note}>
-        {standings
-          ? `${over ? "Final regular-season records and seeds" : `Records and seeds as of ${shortDate(standings.date)}, as if the season ended today`} (seeds 5 to 7 are wild cards). Odds from the Hub Model ${when}: the wins it projects, and the chance to make the playoffs, win the division, get the conference's 1 seed and win the Super Bowl.`
-          : `Hub Model as of ${shortDate(point.date)}, ${when}. Each division is ordered by the chance to win it, then by playoff chance and wins.`}
-      </p>
+      <p className={css.note}>{note.text}</p>
       <Grid min={34}>
         {CONFERENCES.map((c) => (
-          <ConferenceTable key={c} conference={c} point={point} standings={standings} />
+          <ConferenceTable key={c} conference={c} point={point} standings={standings} decided={note.decided} />
         ))}
       </Grid>
     </>

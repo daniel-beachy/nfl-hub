@@ -968,7 +968,7 @@
    {
     "playerId": null,
     "name": "Dan Campbell",
-    "team": "DET",
+    "team": null,
     "prob": 0.0278
    },
    {
@@ -992,7 +992,7 @@
    {
     "playerId": null,
     "name": "Kellen Moore",
-    "team": "DAL",
+    "team": null,
     "prob": 0.0179
    },
    {
@@ -1004,25 +1004,25 @@
    {
     "playerId": null,
     "name": "DeMeco Ryans",
-    "team": "PHI",
+    "team": null,
     "prob": 0.0132
    },
    {
     "playerId": null,
     "name": "Todd Bowles",
-    "team": "WAS",
+    "team": null,
     "prob": 0.0123
    },
    {
     "playerId": null,
     "name": "Mike Vrabel",
-    "team": "KC",
+    "team": null,
     "prob": 0.0099
    },
    {
     "playerId": null,
     "name": "Aaron Glenn",
-    "team": "NO",
+    "team": null,
     "prob": 0.0066
    }
   ],

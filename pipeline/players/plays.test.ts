@@ -38,7 +38,7 @@ const pbp: Row[] = [
   play({ play_type: "run", qb_scramble: 1, receiver_id: null, receiver_player_id: null, rusher_player_id: QB, complete_pass: 0, passing_yards: null, rushing_yards: 12, yards_gained: 12, run_location: "right", run_gap: "end" }),
   run({}),
   run({ yards_gained: -1, rushing_yards: -1, run_location: "middle", run_gap: null }),
-  run({ rush_touchdown: 1, run_location: null, run_gap: null }),
+  run({ rush_touchdown: 1, yardline_100: 4, run_location: null, run_gap: null }),
   run({ play_type: "qb_kneel", rusher_id: null, rusher_player_id: QB, yards_gained: -1 }),
   run({ epa: null }),
   // Week 1, later in the file: games are put in order.
@@ -80,6 +80,12 @@ describe("play lists", () => {
     expect(of(WR).targets!.plays.map((p) => p[8])).toEqual([1, 1]);
     expect(of(QB).throws!.plays.map((p) => p[8])).toEqual([1, 2]);
     expect(o.strips.reg.receiving[WR]!.cells[0]).toEqual([[], [5, 2], [], []]);
+  });
+  it("a run finished by a teammate after a lateral is no touchdown of his (Z1-6)", () => {
+    const o = build({ pbp: [run({ rush_touchdown: 1, yardline_100: 13, yards_gained: 13, rushing_yards: 1 }), run({ rush_touchdown: 1, yardline_100: 2, yards_gained: 2, rushing_yards: 2 })] });
+    const rb = o.players.find((p) => p.id === RB)!;
+    expect(rb.runs!.plays.map((t) => runPlay(rb, t))).toMatchObject([{ yards: 1, touchdown: false }, { yards: 2, touchdown: true }]);
+    expect(o.strips.reg.rushing[RB]!.cells[0]).toEqual([[1, 1], [2]]);
   });
   it("lists a scramble as the quarterback's run, marked, and designed runs with their gap", () => {
     expect(qb.runs!.plays.map((t) => runPlay(qb, t))).toMatchObject([{ yards: 12, scramble: true, gap: "rightEnd", runner: { id: QB } }]);

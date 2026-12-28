@@ -59,6 +59,8 @@ describe("gainOn", () => {
     expect(gain("C.Stroud to HST 13 for -4 yards. FUMBLES, and recovers at HST 5. C.Stroud pass deep right to X.Hutchinson to LAC 49 for 34 yards (E.Jackson).", "HOU", 83)).toBe(34);
     expect(gain("J.Burrow pass deep middle INTERCEPTED by C.Sutton at PIT 15. C.Sutton pushed ob at PIT 21 for 6 yards.", "CIN", 43, -7)).toBe(0);
     expect(gain("Geno Stone 32 Yd Interception Return (Evan McPherson Kick)", "NE", 60, 32)).toBe(0);
+    // The box score of 401873139 counts nothing for this one; 24 is the defense's return (Z1-3).
+    expect(gain("T.DeVito FUMBLES (Aborted) at NE 34, touched at NE 34, RECOVERED by KC-D.Tranquill at NE 35. D.Tranquill to NE 11 for 24 yards (J.Wilson).", "NE", 62, 24)).toBe(0);
     expect(gain("K.Black left end to DAL 47 for no gain (Q.Williams).", "SF", 47, 1)).toBe(0);
     expect(gain("Romeo Doubs 15 Yd pass from Jordan Love (Brandon McManus Kick)", "GB", 15, 15)).toBe(15);
   });

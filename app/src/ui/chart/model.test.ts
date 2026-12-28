@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SERIES_SOURCE_IDS } from "../../../../shared/ids.ts";
-import { chooseSource, fitLabel, followed, hasData, lastValue, nearestIndex, rangeIndexes, rankByLatest, segments, SOURCE_INFO, SOURCE_ORDER, sourcesWithData, spreadLabels, staleSince } from "./model.ts";
+import { chooseSource, fitLabel, followed, hasData, lastValue, nearestIndex, rangeIndexes, rankByLatest, segments, SOURCE_INFO, SOURCE_ORDER, sourcesWithData, spreadLabels, staleSince, tickLabels } from "./model.ts";
 
 describe("source tabs", () => {
   const bySource = {
@@ -129,6 +129,19 @@ describe("followed", () => {
   it("is only what is isolated, when that is here", () => {
     expect([...followed(many, 0, 1, ["t1", "gone"], "t0")]).toEqual(["t1"]);
     expect(followed(many, 0, 1, ["gone"], null).size).toBe(5);
+  });
+});
+
+describe("tickLabels (Z1-18)", () => {
+  const percent = (v: number) => `${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)}%`;
+  it("keeps the numbers' own format while every label differs", () => {
+    expect(tickLabels([0, 0.05, 0.1, 0.15], percent)).toEqual(["0%", "5.0%", "10%", "15%"]);
+  });
+  it("takes as many decimals as the steps need when labels would repeat", () => {
+    expect(tickLabels([0, 0.0005, 0.001, 0.0015, 0.002], percent)).toEqual(["0%", "0.05%", "0.10%", "0.15%", "0.20%"]);
+    expect(tickLabels([0, 0.0001, 0.0002, 0.0003], (v) => (v ? "<0.1%" : "0%"))).toEqual(["0%", "0.01%", "0.02%", "0.03%"]);
+    expect(tickLabels([0, 0.5, 1], (v) => String(Math.round(v)))).toEqual(["0", "0.5", "1.0"]);
+    expect(tickLabels([], percent)).toEqual([]);
   });
 });
 

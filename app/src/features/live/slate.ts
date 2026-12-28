@@ -89,8 +89,10 @@ export function weekKey(q: { seasonType: number | null; week: number | null } | 
   return q.seasonType === 2 || q.seasonType === null ? String(q.week) : null;
 }
 
-/** "Week 3", "Wild Card"; null when unknown. */
+/** "Week 3", "Wild Card"; null when unknown. ESPN counts the preseason's weeks from the Hall of Fame game on. */
 export function weekLabel(q: { seasonType: number | null; week: number | null }): string | null {
+  if (q.seasonType === 1 && q.week !== null) return q.week === 1 ? "Hall of Fame Game" : `Preseason Week ${q.week - 1}`;
+  if (q.seasonType === 3 && q.week === 4) return "Pro Bowl week";
   const key = weekKey(q);
   return key === null ? null : (weekOptions(2021).find((o) => o.key === key)?.label ?? null);
 }

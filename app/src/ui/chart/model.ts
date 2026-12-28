@@ -195,3 +195,16 @@ export function spreadLabels(ys: readonly number[], gap: number, min: number, ma
   for (const o of order) out[o.i] = o.y;
   return out;
 }
+
+/**
+ * The labels of a value axis, as the chart writes its numbers, or with as many decimals as the steps need where
+ * that would print one label twice: a team with a 0.2% chance, isolated, has ticks 0.05% apart.
+ */
+export function tickLabels(ticks: readonly number[], format: (v: number) => string): string[] {
+  const plain = ticks.map(format);
+  if (new Set(plain).size === ticks.length) return plain;
+  const percent = plain.some((l) => l.endsWith("%"));
+  const scale = percent ? 100 : 1;
+  const digits = Math.max(0, Math.ceil(-Math.log10((ticks[1]! - ticks[0]!) * scale) - 1e-9));
+  return ticks.map((t) => `${t === 0 ? "0" : (t * scale).toFixed(digits)}${percent ? "%" : ""}`);
+}

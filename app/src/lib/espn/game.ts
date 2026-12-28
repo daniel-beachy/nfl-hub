@@ -419,6 +419,9 @@ function toSlateGame(e: EspnEvent): SlateGame | null {
   };
 }
 
+/** ESPN's "teams" of the Pro Bowl: AFC and NFC. */
+const ALL_STARS: ReadonlySet<string> = new Set(["31", "32"]);
+
 export function normalizeScoreboard(raw: EspnScoreboard, fetchedAt: number, dropped = 0): LiveSlate {
   const games: SlateGame[] = [];
   let undecided = 0;
@@ -427,6 +430,8 @@ export function normalizeScoreboard(raw: EspnScoreboard, fetchedAt: number, drop
     if (g) games.push(g);
     // ESPN's stand-ins for "TBD" are teams -1 and -2.
     else if (e.competitions[0]!.competitors.some((c) => c.team.id.startsWith("-"))) undecided++;
+    // The Pro Bowl, AFC against NFC, is no game of the season: the week before the Super Bowl has none.
+    else if (e.competitions[0]!.competitors.every((c) => ALL_STARS.has(c.team.id))) continue;
     else dropped++;
   }
   games.sort((a, b) => a.kickoff - b.kickoff || a.id.localeCompare(b.id));

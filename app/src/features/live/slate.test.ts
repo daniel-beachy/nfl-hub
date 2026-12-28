@@ -135,5 +135,9 @@ describe("choosing a week (M2-8)", () => {
     expect(weekLabel({ seasonType: 3, week: 1 })).toBe("Wild Card");
     expect(weekLabel({ seasonType: 2, week: 18 })).toBe("Week 18");
     expect(weekLabel(slate)).toBe("Week 10");
+    // ESPN counts the preseason from the Hall of Fame game, and the Pro Bowl as a playoff week (Z1-8, Z1-21).
+    expect([1, 2, 4].map((week) => weekLabel({ seasonType: 1, week }))).toEqual(["Hall of Fame Game", "Preseason Week 1", "Preseason Week 3"]);
+    expect(weekLabel({ seasonType: 3, week: 4 })).toBe("Pro Bowl week");
+    expect(weekLabel({ seasonType: 4, week: 1 })).toBeNull();
   });
 });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { METRIC_BY_ID, METRICS, type PlayerIndex, type WeeklyLine } from "../../../../shared/players.ts";
+import { METRIC_BY_ID, METRICS, type PassPlay, type PlayerIndex, type RunPlay, type WeeklyLine } from "../../../../shared/players.ts";
 import { comparable, findPlayers, rank } from "./search.ts";
-import { nextWeek, playFrom, weeksOf } from "./season.ts";
+import { runsNote, scramblesLeftOut, targetsNote } from "./notes.ts";
+import { nextWeek, playFrom, weeksOf, weeksShown } from "./season.ts";
 import { isTotal, trendMetrics, trendWeeks, usual, type TrendSide } from "./trend.ts";
 
 const who = (id: string, name: string, seasons: Record<string, string[]>) => ({ id, name, positionGroup: "WR", position: "WR", headshot: null, espnId: null, seasons }) as unknown as PlayerIndex["players"][number];
@@ -75,5 +76,41 @@ describe("play the season", () => {
     expect(playFrom([], null)).toBeNull();
     expect(nextWeek([1, 2, 4], 2)).toBe(4);
     expect(nextWeek([1, 2, 4], 4)).toBeNull();
+  });
+});
+
+describe("the weeks the boxes name (Z1-9)", () => {
+  it("never end before they start: an end that is not set follows one outside his weeks", () => {
+    expect(weeksShown({ from: null, to: null }, 1, 15)).toEqual([1, 15]);
+    expect(weeksShown({ from: 3, to: null }, 1, 15)).toEqual([3, 15]);
+    expect(weeksShown({ from: 17, to: null }, 1, 15)).toEqual([17, 17]);
+    expect(weeksShown({ from: null, to: 2 }, 5, 15)).toEqual([2, 2]);
+    expect(weeksShown({ from: null, to: null }, null, null)).toEqual([null, null]);
+  });
+});
+
+describe("what the notes under a field say", () => {
+  const run = (yards: number, touchdown = false, scramble = false) => ({ yards, touchdown, scramble }) as RunPlay;
+  const box = (yards: number, touchdowns: number, carries: number) => ({ targets: { yards, touchdowns }, runs: { yards, touchdowns, carries } });
+  const none = { sacks: 0, spikes: 0, kneels: 0, twoPoint: 0, noEpa: 0 };
+  it("explains yards and touchdowns after a lateral, for runs as for targets (Z1-6)", () => {
+    // Le'Veon Bell in 2020 finished a run of Patrick Mahomes's, from 12 yards.
+    expect(runsNote("His", box(20, 2, 2), [run(5, true), run(3)], none)).toBe("His official rushing total has 12 more yards and 1 more touchdown than these runs: after a lateral, yards count for whoever took the ball, not for the man who started the run.");
+    expect(runsNote("His", box(9, 0, 2), [run(5), run(3, false, true)], none)).toContain("1 more yard than these runs and scrambles:");
+    expect(targetsNote("His", box(20, 1, 0), [{ result: "complete", yards: 8 }, { result: "incomplete", yards: 0 }] as PassPlay[])).toContain("12 more yards and 1 more touchdown than these targets");
+  });
+  it("says nothing when they add up, or when a carry is missing for another reason", () => {
+    expect(runsNote("His", box(8, 1, 2), [run(5, true), run(3)], none)).toBeNull();
+    expect(runsNote("His", box(7, 1, 3), [run(5, true), run(3)], { ...none, kneels: 1 })).toBeNull();
+    expect(runsNote("His", box(20, 1, 3), [run(5, true), run(3)], none)).toBeNull();
+    expect(runsNote("His", undefined, [], none)).toBeNull();
+  });
+  it("counts the scrambles left out in one sentence (Z1-19)", () => {
+    const [a, b] = [{ name: "Patrick Mahomes", scrambles: 52 }, { name: "Josh Allen", scrambles: 1 }];
+    expect(scramblesLeftOut([a, b], true)).toBe("Patrick Mahomes's 52 scrambles and Josh Allen's one scramble are left out here");
+    expect(scramblesLeftOut([a], false)).toBe("52 scrambles are left out here");
+    expect(scramblesLeftOut([b], false)).toBe("One scramble is left out here");
+    expect(scramblesLeftOut([{ ...a, scrambles: 0 }, b], true)).toBe("Josh Allen's one scramble is left out here");
+    expect(scramblesLeftOut([{ ...a, scrambles: 0 }], false)).toBeNull();
   });
 });

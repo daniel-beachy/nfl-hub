@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PassTuple, PlaysFile, RunTuple, TeamSeasonType } from "../../../../shared/players.ts";
-import { rangesText, weeksThrown, whoGetsTheBall } from "./team.ts";
+import { peopleOnField, pickPerson, rangesText, weeksThrown, whoGetsTheBall } from "./team.ts";
 
 const people = [{ id: "q1", name: "First Passer", positionGroup: "QB" }, { id: "w", name: "Wide", positionGroup: "WR" }, { id: "c", name: "Corner", positionGroup: null }, { id: "q2", name: "Second Passer", positionGroup: "QB" }, { id: "r", name: "Runner", positionGroup: "RB" }];
 const games = [1, 2, 3, 19].map((week) => ({ gameId: `g${week}`, week, seasonType: week === 19 ? "post" : "reg", team: "LA", opponent: "SF", home: true }));
@@ -36,4 +36,22 @@ it("a change of quarterback shows in the weeks each one threw", () => {
   expect([weeks.get("q1"), weeks.get("q2")]).toEqual([[1, 2], [3]]);
   expect(rangesText([1, 2, 3, 5, 7, 8])).toBe("1 to 3, 5, 7, 8");
   expect(rangesText([])).toBe("");
+});
+
+describe("who is picked out on a team's field (Z1-10)", () => {
+  const on = (runs: boolean, who: string | null, as: string | null) => {
+    const p = pickPerson(peopleOnField(file, "reg", runs), who, as);
+    return p && [p.id, p.role, p.plays];
+  };
+  it("is the man in the role the address names", () => {
+    expect(on(false, "w", "receiver")).toEqual(["w", "receiver", 3]);
+    expect(on(false, "q1", "passer")).toEqual(["q1", "passer", 3]);
+  });
+  it("is his runs when the field shows runs, whatever role is left over in the address", () => {
+    expect(on(true, "w", "receiver")).toEqual(["w", "runner", 1]);
+    expect(on(true, "q1", "passer")).toEqual(["q1", "runner", 1]); // his scramble is not one
+  });
+  it("is nobody without such a play", () => {
+    expect([on(true, "c", "receiver"), on(false, "r", null), on(false, null, null)]).toEqual([null, null, null]);
+  });
 });

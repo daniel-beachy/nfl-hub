@@ -105,6 +105,21 @@ function Lists({ data }: { data: SeasonLeaders }) {
   );
 }
 
+/** Every night game is over by then, on the day after it (UTC). */
+const NIGHT_OVER_HOURS = 24 + 6;
+
+/**
+ * Whether the numbers were made before the last week's last game had ended. `dates` are each week's
+ * last game day in the US, and nflverse's own time says how new the numbers are: our file can be
+ * from Tuesday 00:30 UTC, before Monday's kickoff.
+ */
+export function weekUnderWay(data: Pick<SeasonLeaders, "dates" | "sourceUpdatedAt" | "generatedAt">): boolean {
+  const last = data.dates.at(-1);
+  if (!last) return false;
+  const asOf = Date.parse(data.sourceUpdatedAt);
+  return (Number.isNaN(asOf) ? Date.parse(data.generatedAt) : asOf) < Date.parse(`${last}T00:00:00Z`) + NIGHT_OVER_HOURS * 3_600_000;
+}
+
 export function Leaders({ season }: { season: number }) {
   const [file, setFile] = useState<Loaded<SeasonLeaders> | null>(null);
   useEffect(() => {
@@ -116,8 +131,7 @@ export function Leaders({ season }: { season: number }) {
   if (file === null) return <Notice title="Loading…" />;
   if (file.state !== "ok") return <Notice tone="bad" title="Stat leaders could not be loaded">{file.state === "missing" ? `Leaders for ${season} have not been published yet.` : file.message}</Notice>;
   const data = file.data;
-  // `dates` are the last game day of each week, by the schedule: before the day after, the week is not over.
-  const underWay = data.dates.length > 0 && data.generatedAt.slice(0, 10) <= data.dates.at(-1)!;
+  const underWay = weekUnderWay(data);
   return (
     <div className={css.stack}>
       <p className={css.note}>
