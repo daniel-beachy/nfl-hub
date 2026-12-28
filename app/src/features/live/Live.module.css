@@ -121,6 +121,11 @@
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
+.slateNote {
+  max-width: 70ch;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
 .tiles {
   display: grid;
   gap: var(--space-3);

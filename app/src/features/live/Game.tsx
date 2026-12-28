@@ -2,7 +2,7 @@ import { useEffect, useMemo } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { getTeam, type TeamId } from "../../../../shared/teams.ts";
 import type { GameView } from "../../lib/espn/timeshift.ts";
-import { periodLabel } from "../../lib/periods.ts";
+import { periodLabel, waitText } from "../../lib/periods.ts";
 import { along } from "../../ui/field/geometry.ts";
 import { Badge, Card, Notice, PageHeader } from "../../ui/primitives.tsx";
 import { analyze, playText, type Analysis } from "./analysis.ts";
@@ -152,7 +152,7 @@ function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: numbe
           </p>
         )}
         <div className={css.headerBadges}>
-          {view.box.state === "syncing" && <Badge tone="warn">box score syncing, {view.box.seconds} s</Badge>}
+          {view.box.state === "syncing" && <Badge tone="warn">box score syncing, {waitText(view.box.seconds)}</Badge>}
           {analysis?.hasEpa && view.plays.length > 0 && <EpaSourceBadge analysis={analysis} />}
           {hub !== null && view.status !== "pre" && (
             <span className={css.meta}>

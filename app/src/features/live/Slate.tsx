@@ -3,7 +3,7 @@ import { getTeam, type TeamId } from "../../../../shared/teams.ts";
 import { notPlayed } from "../../lib/espn/game.ts";
 import type { WeekQuery } from "../../lib/espn/source.ts";
 import type { SlateGameView } from "../../lib/espn/timeshift.ts";
-import { periodLabel } from "../../lib/periods.ts";
+import { periodLabel, waitText } from "../../lib/periods.ts";
 import { usePrefs } from "../../lib/prefs.ts";
 import { Badge, Notice, PageHeader } from "../../ui/primitives.tsx";
 import { DelayControls, DelayPanel, useDelayPanel } from "./DelayBar.tsx";
@@ -46,10 +46,7 @@ export function Slate() {
 
   return (
     <>
-      <PageHeader
-        title={title}
-        note={chosen ? "Tap a finished game to go over it play by play, with nflverse's official EPA once it is published (usually the morning after)." : "Tap a game to follow it play by play. Everything here waits for the delay you set, so nothing gets ahead of your TV."}
-      >
+      <PageHeader title={title}>
         <DelayControls open={panel.open} onToggle={panel.toggle} />
       </PageHeader>
       <div className={css.stack} data-testid="slate" data-cutoff={Number.isFinite(cutoff) ? Math.floor(cutoff) : ""}>
@@ -60,7 +57,7 @@ export function Slate() {
         {!slate && slateHealth.status === "retrying" && !slateHealth.lastOkAt && <Notice title="ESPN not responding" tone="warn">{slateHealth.error}</Notice>}
         {slate && slate.games.length === 0 && <Notice title="No games this week">{chosen ? "ESPN lists no games for this week." : "ESPN lists no games right now. Check back closer to kickoff."}</Notice>}
         {slate?.syncingSeconds != null && (
-          <Notice title={`Syncing · ${slate.syncingSeconds} s left`}>Games in progress appear once the page has scores from as far back as your delay.</Notice>
+          <Notice title={`Syncing · ${waitText(slate.syncingSeconds)} left`}>Games in progress appear once the page has scores from as far back as your delay.</Notice>
         )}
         {groups && (
           <>
@@ -71,6 +68,11 @@ export function Slate() {
             {section("Not played", groups.off, "off")}
           </>
         )}
+        <p className={css.slateNote}>
+          {chosen
+            ? "Tap a finished game to go over it play by play, with nflverse's official EPA once it is published (usually the morning after)."
+            : "Tap a game to follow it play by play. Everything here waits for the delay you set, so nothing gets ahead of your TV."}
+        </p>
       </div>
     </>
   );

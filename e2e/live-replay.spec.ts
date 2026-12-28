@@ -78,7 +78,7 @@ test("a replay reaches the final score, and the slate lists the game", async ({ 
 test("with a delay, the page is exactly the game as it stood that long ago", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("nfl-hub:prefs:v1", JSON.stringify({ liveDelaySeconds: 240, liveDelayOn: true })));
   await open(page, "/game/401873063?replay=401873063&speed=120&from=2400");
-  await expect(page.getByTestId("delay")).toContainText("Delayed 240 s");
+  await expect(page.getByTestId("delay")).toContainText("Delayed 4:00");
   await expect(page.locator("[data-play]").first()).toBeVisible();
   for (let i = 0; i < 4; i++) {
     const now = await shown(page);
@@ -100,8 +100,8 @@ test("with a delay, the page is exactly the game as it stood that long ago", asy
   const target = page.locator("[data-sync-play]").nth(2);
   const id = await target.getAttribute("data-sync-play");
   await target.click();
-  await expect(page.getByTestId("delay")).not.toContainText("Delayed 240 s");
-  await expect(page.getByTestId("delay")).toContainText(/Delayed \d+ s/);
+  await expect(page.getByTestId("delay")).not.toContainText("Delayed 4:00");
+  await expect(page.getByTestId("delay")).toContainText(/Delayed (\d{1,2} s|\d+:\d\d)/);
   const chosen = Number(await page.getByTestId("delay").getAttribute("data-delay"));
   const after = await shown(page);
   expect(plays.findIndex((p) => p.id === after.last)).toBeGreaterThanOrEqual(plays.findIndex((p) => p.id === id) - 1);

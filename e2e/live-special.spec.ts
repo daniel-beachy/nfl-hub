@@ -140,3 +140,11 @@ test("drives lie on one field, to scale, both ways, and open their plays (L3)", 
   await expect(rows.first().locator("[data-play-ref]").first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test("the slate starts with the games; its note comes after them (S1)", async ({ page }) => {
+  await open(page, "");
+  const note = page.getByText(/^Tap a game to follow it play by play/);
+  const last = page.locator("[data-game]").last();
+  await expect(note).toBeVisible();
+  expect((await note.boundingBox())!.y).toBeGreaterThan((await last.boundingBox())!.y);
+});

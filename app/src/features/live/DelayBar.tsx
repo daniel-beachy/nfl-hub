@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { delayToShow, MAX_DELAY_SECONDS } from "../../lib/espn/timeshift.ts";
-import { periodLabel } from "../../lib/periods.ts";
+import { periodLabel, waitText } from "../../lib/periods.ts";
 import { setPrefs, usePrefs } from "../../lib/prefs.ts";
 import { Badge, Card, Segmented } from "../../ui/primitives.tsx";
 import css from "./Live.module.css";
@@ -20,7 +20,7 @@ export function DelayControls({ open, onToggle }: { open: boolean; onToggle: () 
   const delayed = on && seconds > 0;
   return (
     <div className={css.delay} data-testid="delay" data-delay={delayed ? seconds : 0}>
-      <Badge tone={delayed ? "warn" : "ok"}>{delayed ? `Delayed ${seconds} s` : "Live, no delay"}</Badge>
+      <Badge tone={delayed ? "warn" : "ok"}>{delayed ? `Delayed ${waitText(seconds)}` : "Live, no delay"}</Badge>
       <Segmented
         label="Delay"
         value={delayed || (on && open) ? "delayed" : "live"}
@@ -56,7 +56,7 @@ export function DelayPanel({ onDone }: { onDone: () => void }) {
           <button type="button" className={css.pill} onClick={() => nudge(-5)} disabled={seconds === 0} aria-label="5 seconds less delay">
             −5 s
           </button>
-          <span className={css.num}>{seconds} s</span>
+          <span className={css.num}>{waitText(seconds)}</span>
           <button type="button" className={css.pill} onClick={() => nudge(5)} disabled={seconds >= MAX_DELAY_SECONDS} aria-label="5 seconds more delay">
             +5 s
           </button>
