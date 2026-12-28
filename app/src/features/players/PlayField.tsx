@@ -282,7 +282,7 @@ export function FieldCard({ files, players, note, type, kinds, league, leagueFai
   const scrambled = scramblesLeftOut(sides, comparing);
   const laterals = kind === "throws" || on || who ? [] : sides.flatMap((s, i) => {
     const whose = comparing ? `${s.name}'s` : "His";
-    return (kind === "targets" ? targetsNote(whose, players[i]!.box, s.targets) : runsNote(whose, players[i]!.box, s.allRuns, s.file.runs?.leftOut[type])) ?? [];
+    return (kind === "targets" ? targetsNote(whose, players[i]!.box, s.targets) : runsNote(whose, players[i]!.box, s.allRuns)) ?? [];
   });
   const upright = kind !== "throws" || view === "side";
 

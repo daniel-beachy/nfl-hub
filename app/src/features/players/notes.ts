@@ -1,4 +1,4 @@
-import type { LeftOut, PassPlay, RunPlay } from "../../../../shared/players.ts";
+import type { PassPlay, RunPlay } from "../../../../shared/players.ts";
 
 // The sentences under a field that say why its plays do not add up to the box score.
 
@@ -27,8 +27,8 @@ export function targetsNote(whose: string, box: BoxTotals | undefined, targets: 
  * The same for runs, scrambles included. Only said when every carry of his is among them:
  * a kneel-down or a carry the play-by-play names no runner for makes a difference of its own.
  */
-export function runsNote(whose: string, box: BoxTotals | undefined, runs: readonly RunPlay[], leftOut: LeftOut | undefined): string | null {
-  if (!box || box.runs.carries !== runs.length || Object.values(leftOut ?? {}).some((n) => n > 0)) return null;
+export function runsNote(whose: string, box: BoxTotals | undefined, runs: readonly RunPlay[]): string | null {
+  if (!box || box.runs.carries !== runs.length) return null;
   const diff = difference(box.runs.yards - runs.reduce((t, p) => t + p.yards, 0), box.runs.touchdowns - runs.filter((p) => p.touchdown).length);
   return diff && `${whose} official rushing total has ${diff} than these runs${runs.some((p) => p.scramble) ? " and scrambles" : ""}: after a lateral, yards count for whoever took the ball, not for the man who started the run.`;
 }

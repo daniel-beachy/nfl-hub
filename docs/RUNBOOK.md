@@ -40,7 +40,7 @@ The pipeline is built so that nothing breaks for Dan while you work: a failed so
    npm run doctor -- --source bovada   # one source
    ```
 
-   Doctor prints status, time, coverage, what is short of the adapter's `expects`, and every issue with its kind. It exits 1 if anything is not ok. If doctor is all OK, the failure was transient: say so on the issue and let the next run close it.
+   Doctor prints status, time, coverage, what is short of the adapter's `expects`, and every issue with its kind. Like the pipeline, it takes a team that is out of a market, or a market that is decided for every team, for settled when ESPN FPI, Kalshi and Polymarket say so (it asks them too when you name one source). It exits 1 if anything is not ok. If doctor is all OK, the failure was transient: say so on the issue and let the next run close it.
 
 ## 2. Reproduce
 
@@ -111,6 +111,8 @@ Kalshi and Polymarket also report drift for optional price fields that vanished 
 The provider is serving another season than the capture date implies (ESPN FPI's `season`, DraftKings' `/seasons/{year}/` in its refs). **Around the turn of the season** (March, when `seasonForDate` moves on; or September) this can be legitimate for a few days: note it on the issue. Otherwise check `seasonForDate` in `shared/ids.ts` and the URL the adapter builds.
 
 ### market-missing
+
+From January a book takes a market down once it is decided (the divisions after week 18). That is no failure and gives no issue, as long as ESPN FPI, Kalshi or Polymarket show every team at 0 or 1 (`pipeline/sources/settle.ts`). After the awards and the Super Bowl in February those boards may go as well, and then nobody is left to say so: expect this kind until March.
 
 A metric or award in the adapter's `expects` produced no values. **Common causes:** the provider renamed the market (DraftKings and Bovada classify by name; Polymarket by title pattern; Kalshi by series ticker), the season's markets are not listed yet (offseason), or the market has closed. **Fix:** find the new name in the raw response and update the classifier (`classifyFuture`, `classifyMarket`, `classifyTitle` or `SERIES`), with a test case for the new name. **Kalshi:** the raw response only holds the series we asked for, so a renamed series is not in it. List every series with `curl -s --compressed 'https://api.elections.kalshi.com/trade-api/v2/series?category=Sports' | jq -r '.series[] | select(.ticker | startswith("KXNFL")) | "\(.ticker)  \(.title)"'` (about 6.7 MB) and look for the new ticker. If the market is really gone, remove it from `expects` and record that in `docs/SOURCES.md`.
 
