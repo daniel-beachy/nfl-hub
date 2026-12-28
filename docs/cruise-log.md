@@ -40,6 +40,9 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-28 00:38 UTC | done | L1 | A finished game shows its result, not a win probability, with the hub's pregame number as history (worked out from that morning's ratings, since the model file lists only games to come). Drives leave kicks out: since 2024 their yards equal ESPN's own for 97% of 3,106 real drives, before the fix ESPN's wrong punt spots put 4 in 10 punt drives off. Tests cover a tie, overtime, a punt, returned turnovers, blocked and missed kicks.
 2026-12-28 00:38 UTC | done | L2 | "How it was won": the result, how it came about, the three plays that moved it most, and the line ending on the result; checked on a playoff blowout, a 21-point comeback, two overtime games (one a playoff game) and a tie. Looked at 1440, 1024 and 375 px, dark and light. Not tried on a real phone, Safari or Firefox. Subagents: none
 2026-12-28 00:38 UTC | lock | L3
+2026-12-28 00:43 UTC | done | L3 | Every drive on one real field, away going right and home left, colored by result with the word beside it, the score and the time; tap for its plays. The scale is shared with the Players field (ui/field/geometry.ts). Readable at 360 px, live and final; the spoiler tests also open the newest drive. Looked at 1440, 1280, 1024, 375 and 360 px, dark and light.
+2026-12-28 00:43 UTC | done | L4 | The away team changes color when the two are too close, everywhere on the game page and on its slate tile. All 496 pairings, both ways round and in both themes, pass a color distance test for normal sight and three kinds of color blindness (simulated, not tried by a person). Looked at Houston at Kansas City. Not tried on a real phone, Safari or Firefox. Subagents: none
+2026-12-28 00:43 UTC | lock | L5
 
 ## For the owner
 
