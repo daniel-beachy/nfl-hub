@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ModelPoint, ModelSeason } from "../shared/model.ts";
 import type { AwardCandidate, Snapshot, SourceBlock, TeamValues } from "../shared/snapshot.ts";
@@ -194,5 +196,28 @@ describe("awards", () => {
     ]);
     expect(daily.awards.mvp!.consensus!.candidates).toEqual([{ playerId: null, name: "Josh Allen", team: "BUF", values: [0.35, null] }]);
     expect(daily.awards.mvp!.consensus!.availability).toEqual({ firstDate: "2026-11-01", lastDate: "2026-11-01", daysMissingInLast7: 6 });
+  });
+
+  it("drops unnamed slots from old snapshots, and ranks by the source's newest board (B8)", () => {
+    const slots = [cand("Player A", 0.5), cand("Player AB", 0.5), cand("Other", 0.5)];
+    const snapshots = [
+      snap("2026-11-01", { polymarket: awardBlock([...slots, cand("Aaron Donald", 0.9), cand("Josh Allen", 0.3)]), kalshi: awardBlock(slots) }),
+      snap("2026-11-02", { polymarket: awardBlock([cand("Joe Burrow", 0.2), cand("Josh Allen", 0.4)]) }),
+      snap("2026-11-03", { draftkings: awardBlock([cand("Josh Allen", 0.4)]) }),
+    ];
+    const { daily } = compileSeason({ season: 2026, snapshots, model: null }, now)!;
+    expect(daily.awards.mvp!.polymarket!.candidates.map((c) => c.name)).toEqual(["Josh Allen", "Joe Burrow", "Aaron Donald"]);
+    // A source with nothing but slots has no odds, and two sources' slots make no consensus.
+    expect(daily.awards.mvp!.kalshi).toBeUndefined();
+    expect(daily.awards.mvp!.consensus).toBeUndefined();
+  });
+
+  it("the real snapshots compile without a placeholder", () => {
+    const dir = join(import.meta.dirname, "../data/snapshots/2026");
+    // Every tenth day is enough to cover the weeks with placeholders (to 2026-11-10) and those after.
+    const snapshots = readdirSync(dir).filter((f, i) => f.endsWith(".json") && i % 10 === 0).map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")) as Snapshot);
+    expect(snapshots.some((s) => Object.values(s.sources.polymarket?.awards ?? {}).some((l) => l.some((c) => c.name === "Player A")))).toBe(true);
+    const { daily, weekly } = compileSeason({ season: 2026, snapshots, model: null }, now)!;
+    for (const f of [daily, weekly]) for (const m of Object.values(f.awards)) for (const s of Object.values(m!)) expect(s!.candidates.filter((c) => /^(player|coach|team) [a-z]{1,2}$|^other$/i.test(c.name))).toEqual([]);
   });
 });

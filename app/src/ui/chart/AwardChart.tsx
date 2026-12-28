@@ -4,7 +4,7 @@ import type { SeasonSeries } from "../../../../shared/series.ts";
 import { setSourcePref, usePrefs } from "../../lib/prefs.ts";
 import { Badge, Card, Segmented } from "../primitives.tsx";
 import { teamColor } from "../theme.ts";
-import { chooseSource, lastValue, nearestIndex, rangeIndexes, shortDate, SOURCE_INFO, sourcesWithData, staleSince, type Values } from "./model.ts";
+import { chooseSource, nearestIndex, rangeIndexes, rankByLatest, shortDate, SOURCE_INFO, sourcesWithData, staleSince, type Values } from "./model.ts";
 import { SourceTabs, type SourceTab } from "./SourceTabs.tsx";
 import { TimeSeriesChart, type Line } from "./TimeSeriesChart.tsx";
 import { formatPercent } from "./TeamMetricChart.tsx";
@@ -57,12 +57,11 @@ export function AwardChart({ title, market, daily, weekly, height = 260, linkFor
   const current = tabs.find((t) => t.id === source)!;
   const neutral = SOURCE_INFO.consensus.color[theme === "dark" ? 0 : 1];
 
-  // Leading candidates by their latest value in range, plus anyone isolated.
-  const ranked = blocks[source]!.candidates
-    .map((c) => ({ c, last: lastValue(c.values, range[0], range[1]) }))
-    .filter((r) => r.last !== null)
-    .sort((a, b) => b.last![1] - a.last![1]);
-  const shown = ranked.filter((r, k) => k < TOP || view.isolated.includes(r.c.name));
+  // Leading candidates on the source's newest board in range, plus anyone isolated.
+  const ranked = rankByLatest(blocks[source]!.candidates, range[0], range[1]).map((r) => ({ c: r.row, last: r.last }));
+  // Someone this source does not list stays isolated for the others, but not here: every line would fade.
+  const isolated = view.isolated.filter((name) => ranked.some((r) => r.c.name === name));
+  const shown = ranked.filter((r, k) => k < TOP || isolated.includes(r.c.name));
   const lines: Line[] = shown.map(({ c }) => ({ id: c.name, label: c.name.split(" ").slice(1).join(" ") || c.name, color: c.team ? teamColor(c.team, theme) : neutral, values: c.values }));
   const favoriteLine = shown.find((r) => r.c.team === favoriteTeam && favoriteTeam !== null)?.c.name ?? null;
 
@@ -90,7 +89,7 @@ export function AwardChart({ title, market, daily, weekly, height = 260, linkFor
         lines={lines}
         range={range}
         format={formatPercent}
-        isolated={view.isolated}
+        isolated={isolated}
         emphasized={favoriteLine}
         hoverIndex={view.hoverDate ? nearestIndex(file.dates, view.hoverDate) : null}
         onHover={(i) => view.setHoverDate(i === null ? null : (file.dates[i] ?? null))}
@@ -98,18 +97,18 @@ export function AwardChart({ title, market, daily, weekly, height = 260, linkFor
       />
       <div className={css.legend} role="group" aria-label={`Candidates in ${title}. Tap to isolate.`}>
         {shown.map(({ c, last }) => (
-          <button key={c.name} type="button" className={css.chip} aria-pressed={view.isolated.includes(c.name)} onClick={() => view.toggleIsolated(c.name)}>
+          <button key={c.name} type="button" className={css.chip} aria-pressed={isolated.includes(c.name)} onClick={() => view.toggleIsolated(c.name)}>
             <span className={css.swatch} style={{ background: c.team ? teamColor(c.team, theme) : neutral }} />
             {c.name}
             {c.team && <span className={css.chipValue}>{c.team}</span>}
-            <span className={css.chipValue}>{last ? formatPercent(last[1]) : "–"}</span>
+            <span className={css.chipValue}>{formatPercent(last[1])}</span>
           </button>
         ))}
         {shown.map(({ c }) => {
-          const to = view.isolated.includes(c.name) ? linkFor?.(c.name, c.team) : null;
+          const to = isolated.includes(c.name) ? linkFor?.(c.name, c.team) : null;
           return to && <Link key={`open ${c.name}`} className={css.open} to={to}>{c.name}&apos;s page</Link>;
         })}
-        {view.isolated.length > 0 && (
+        {isolated.length > 0 && (
           <button type="button" className={css.clear} onClick={view.clearIsolated}>
             Show all
           </button>

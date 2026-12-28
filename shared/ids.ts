@@ -15,6 +15,13 @@ export type TeamMetric = (typeof TEAM_METRICS)[number];
 export const AWARD_MARKETS = ["mvp", "opoy", "dpoy", "oroy", "droy", "coy", "cpoy"] as const;
 export type AwardMarket = (typeof AWARD_MARKETS)[number];
 
+/**
+ * Polymarket lists unnamed slots next to the real candidates ("Player A", "Coach B", "Other"),
+ * priced at 50%. Snapshots from before 2026-11-13 hold them, and snapshots are never rewritten,
+ * so whoever reads award candidates drops them.
+ */
+export const isPlaceholderName = (name: string): boolean => /^(other|(player|coach|team) [a-z]{1,2})$/i.test(name.trim());
+
 export const SOURCE_KINDS = ["model", "forecast", "market"] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 
