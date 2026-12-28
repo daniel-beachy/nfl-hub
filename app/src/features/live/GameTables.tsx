@@ -21,7 +21,7 @@ type Filter = "all" | "big" | "scoring";
 
 const isBig = (r: PlayRow) => r.play.scoring || r.play.turnover || r.giveaways.length > 0 || r.explosive || (r.wpa !== null && Math.abs(r.wpa) >= 0.05);
 
-function TeamChip({ team }: { team: TeamId | null }) {
+export function TeamChip({ team }: { team: TeamId | null }) {
   const { colorOf } = useTeamColors();
   if (!team) return null;
   return (
@@ -96,48 +96,6 @@ export function PlayFeed({ view, analysis }: { view: GameView; analysis: Analysi
           {all ? "Show fewer" : `Show all ${rows.length} plays`}
         </button>
       )}
-    </Card>
-  );
-}
-
-export function Drives({ view, analysis }: { view: GameView; analysis: Analysis }) {
-  const { colorOf } = useTeamColors();
-  const drives = [...analysis.drives].reverse();
-  return (
-    <Card title="Drives" flush>
-      <p className={`${css.meta} ${css.panelNote}`}>Each bar runs from the offense's own goal line on the left toward the end zone on the right.</p>
-      <ol className={css.list} data-testid="drives">
-        {drives.map(({ drive, from, to, snaps }) => {
-          const color = drive.team ? colorOf(drive.team) : "var(--text-faint)";
-          const lo = from === null ? null : Math.min(from, to ?? from);
-          const hi = from === null ? null : Math.max(from, to ?? from);
-          return (
-            <li key={drive.id} className={css.drive} data-drive={drive.id} data-over={drive.over}>
-              <TeamChip team={drive.team} />
-              <div className={css.driveTrack} aria-hidden="true">
-                <span className={css.driveMid} />
-                {lo !== null && hi !== null && <span className={css.driveBar} style={{ left: `${lo}%`, width: `${Math.max(1, hi - lo)}%`, background: color }} />}
-              </div>
-              <div className={css.driveText}>
-                {drive.over ? (
-                  <>
-                    <span className={drive.isScore ? css.playScoring : undefined}>{drive.result ?? "—"}</span>
-                    {drive.description && <span className={css.meta}>{drive.description}</span>}
-                  </>
-                ) : view.status === "final" ? null : (
-                  <>
-                    <Badge tone="ok">In progress</Badge>
-                    <span className={css.meta}>
-                      {snaps} {snaps === 1 ? "play" : "plays"}
-                      {from !== null && to !== null ? `, ${to - from} yards so far` : ""}
-                    </span>
-                  </>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
     </Card>
   );
 }

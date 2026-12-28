@@ -125,3 +125,18 @@ export function flight(x: number, depth: number, t: number): [x: number, y: numb
   const peak = 1 + Math.abs(depth) * 0.21;
   return [x * t, from + (depth - from) * t, 1 - t + 4 * peak * t * (1 - t)];
 }
+
+// ---------------------------------------------------------------- a whole field lying on its side
+
+/** Goal line to goal line, and an end zone at each end. */
+export const GOAL_TO_GOAL = 100;
+export const END_ZONE = 10;
+
+/** Where a yard line is along a field on its side, 0 to 1. `yard` counts from the left goal line. */
+export const along = (yard: number): number => (yard + END_ZONE) / (GOAL_TO_GOAL + 2 * END_ZONE);
+
+/** The number painted at a yard line: up to 50 and down again. */
+export const paintedNumber = (yard: number): number => (yard <= 50 ? yard : GOAL_TO_GOAL - yard);
+
+/** `gained` yards from the offense's own goal line, counted from the left one: an offense going left starts at the right. */
+export const fromLeft = (gained: number, goesRight: boolean): number => (goesRight ? gained : GOAL_TO_GOAL - gained);

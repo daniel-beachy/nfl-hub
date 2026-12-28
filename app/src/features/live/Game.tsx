@@ -3,12 +3,14 @@ import { Link, useLocation, useParams } from "react-router";
 import { getTeam, type TeamId } from "../../../../shared/teams.ts";
 import type { GameView } from "../../lib/espn/timeshift.ts";
 import { periodLabel } from "../../lib/periods.ts";
+import { along } from "../../ui/field/geometry.ts";
 import { Badge, Card, Notice, PageHeader } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
 import { analyze, playText, type Analysis } from "./analysis.ts";
 import { DelayControls, DelayPanel, useDelayPanel } from "./DelayBar.tsx";
+import { Drives } from "./DriveField.tsx";
 import { ExplainProvider } from "./Explain.tsx";
-import { BoxScore, Drives, EpaSourceBadge, PlayFeed, TeamCompare } from "./GameTables.tsx";
+import { BoxScore, EpaSourceBadge, PlayFeed, TeamCompare } from "./GameTables.tsx";
 import css from "./Live.module.css";
 import { Retrying, kickoffText, seasonOf, useDocumentTitle } from "./parts.tsx";
 import { WpBar } from "./Slate.tsx";
@@ -168,8 +170,7 @@ function FieldStrip({ view }: { view: GameView }) {
   const defense = offense === view.home ? view.away : view.home;
   const ball = 100 - s.yardsToEndzone;
   const goal = s.distance && s.distance > 0 && s.distance < s.yardsToEndzone ? ball + s.distance : null;
-  // 0 to 120 across the strip: 10 yards of end zone each side.
-  const x = (yd: number) => `${((yd + 10) / 120) * 100}%`;
+  const x = (yd: number) => `${along(yd) * 100}%`;
   return (
     <div className={css.field} role="img" aria-label={`${offense} ball, ${s.text ?? ""} at ${s.possessionText ?? ""}`} data-testid="field">
       <svg width="100%" height="34" preserveAspectRatio="none">
