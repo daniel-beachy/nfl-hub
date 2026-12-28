@@ -8,13 +8,14 @@ import css from "./Players.module.css";
 function Percentile({ f, side = 0 }: { f: Figure; side?: number }) {
   if (f.percentile === null) return null;
   const neutral = METRIC_BY_ID[f.id].higherIsBetter === null;
+  const word = neutral ? "Higher" : "Better";
   return (
     <div className={css.percentile} data-neutral={neutral} data-side={side}>
       <span className={css.bar} aria-hidden="true">
         <span style={{ width: `${f.percentile}%` }} />
       </span>
       <small>
-        {f.percentile === 100 ? (neutral ? "The highest" : "The best") : `${neutral ? "Higher" : "Better"} than ${f.percentile}%`}
+        {f.percentile === 100 ? (neutral ? "The highest" : "The best") : `${word} than ${f.percentile === 0 ? "nobody" : `${f.percentile}%`}`}
       </small>
     </div>
   );

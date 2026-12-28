@@ -50,6 +50,11 @@ export const receiverScored = (r: Row): boolean => {
   const [own, toGo] = [num(r.receiving_yards), num(r.yardline_100)];
   return flag(r.pass_touchdown) && (own === null || toGo === null || own >= toGo);
 };
+/** The same for a runner: Le'Veon Bell finished a run of Patrick Mahomes's (2020, week 15), the only such touchdown since 2020. */
+export const runnerScored = (r: Row): boolean => {
+  const [own, toGo] = [num(r.rushing_yards), num(r.yardline_100)];
+  return flag(r.rush_touchdown) && (own === null || toGo === null || own >= toGo);
+};
 
 /** What one play counts as. */
 export function classifyPlay(r: Row): { dropback: boolean; attempt: boolean; target: boolean; run: boolean } | null {

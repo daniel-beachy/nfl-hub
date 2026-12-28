@@ -7,7 +7,7 @@ import {
 import { isTeamId, type TeamId } from "../../shared/teams.ts";
 import type { Row } from "../nflverse/read.ts";
 import { buildPlays, type PlaysOutput } from "./plays.ts";
-import { classifyPlay, flag, get, n0, num, receiverOf, receiverScored, roundTo, runGapIndex, rusherOf, sideOf, st, str } from "./rows.ts";
+import { classifyPlay, flag, get, n0, num, receiverOf, receiverScored, runnerScored, roundTo, runGapIndex, rusherOf, sideOf, st, str } from "./rows.ts";
 
 // Player analytics for one season (plan 10.1, M3-1): nflverse rows in, the season's files
 // out (shared/players.ts, docs/DATA-CONTRACT.md 10). Pure: no I/O, every file validated
@@ -117,7 +117,7 @@ function addRun(z: ZoneAcc, r: Row): void {
   const c = z.run[i]!;
   c.carries++;
   c.yards += n0(r.yards_gained);
-  c.td += flag(r.rush_touchdown) ? 1 : 0;
+  c.td += runnerScored(r) ? 1 : 0;
   c.epa += n0(r.epa);
   c.success += flag(r.success) ? 1 : 0;
 }
@@ -479,7 +479,8 @@ export function pfrValues(pfr: NonNullable<SeasonInputs["pfr"]>, players: readon
     const aimed = att - sum(rs, "throwaways") - sum(rs, "spikes");
     const pressure = weighted(rs, "pressure_pct", "pass_attempts");
     put(id, {
-      pressureRate: pressure === undefined ? undefined : pressure / 100,
+      // PFR can count more pressures than dropbacks for a man with two of them (150% for Aaron Rodgers in 2023): no share at all.
+      pressureRate: pressure === undefined || pressure > 100 ? undefined : pressure / 100,
       badThrowRate: div(sum(rs, "bad_throws"), aimed), onTargetRate: div(sum(rs, "on_tgt_throws"), aimed),
       pocketTime: weighted(rs, "pocket_time", "pass_attempts"), throwaways: sum(rs, "throwaways"), receiverDrops: sum(rs, "drops"),
     });
@@ -497,16 +498,16 @@ export function pfrValues(pfr: NonNullable<SeasonInputs["pfr"]>, players: readon
 
 // ---------------------------------------------------------------- percentiles and averages
 
-/** Percentile of `v` among `pool` (sorted ascending), 0 to 100, ties sharing the middle rank. Exported for tests. */
-export function percentileOf(sorted: readonly number[], v: number): number {
-  if (sorted.length <= 1) return 50;
-  let below = 0;
-  let equal = 0;
-  for (const x of sorted) {
-    if (x < v) below++;
-    else if (x === v) equal++;
-  }
-  return Math.round((100 * (below + Math.max(0, equal - 1) / 2)) / (sorted.length - 1));
+/**
+ * The share of the others in `pool` who are worse than `v`, 0 to 100: what "Better than 40%" on a
+ * player's page says. Equals are not beaten, so of 11 men with no touchdown each is better than
+ * nobody. Only someone ahead of everyone else is at 100. Exported for tests.
+ */
+export function percentileOf(pool: readonly number[], v: number, lowerIsBetter = false): number {
+  if (pool.length <= 1) return 50;
+  const worse = pool.filter((x) => (lowerIsBetter ? x > v : x < v)).length;
+  const others = pool.length - 1;
+  return worse === others ? 100 : Math.min(99, Math.round((100 * worse) / others));
 }
 
 // ---------------------------------------------------------------- the season build
@@ -739,9 +740,8 @@ export function buildSeason(inp: SeasonInputs): SeasonOutput {
         for (const r of pool) {
           const v = r.metrics[id];
           if (v === undefined) continue;
-          const pct = percentileOf(values, v);
           r.percentiles ??= {};
-          r.percentiles[id] = better === false ? 100 - pct : pct;
+          r.percentiles[id] = percentileOf(values, v, better === false);
         }
       }
       for (const r of pool) if (type === "reg") r.percentiles ??= {};

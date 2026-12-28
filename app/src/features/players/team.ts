@@ -1,4 +1,4 @@
-import { passPlay, runPlay, type MetricId, type MetricValues, type PlaysFile, type PlaysPerson, type SeasonType, type TeamSeasonType } from "../../../../shared/players.ts";
+import { passPlay, runPlay, type MetricId, type MetricValues, type PassPlay, type PlaysFile, type PlaysPerson, type RunPlay, type SeasonType, type TeamSeasonType } from "../../../../shared/players.ts";
 
 // Who gets the ball on one team. The files' own target and carry shares count only the games
 // a man played, so a team's add up to more than 100%. Here a share is of the whole season's
@@ -58,6 +58,42 @@ export function whoGetsTheBall(file: PlaysFile, part: Pick<TeamSeasonType, "play
     // His rushing yards would count a quarterback's scrambles too.
     runners: rows(runs, metrics, { yards: null, rate: "rushSuccess", epaEach: "epaPerCarry" }),
   };
+}
+
+/** What one man did on a team's plays. In the address as `as`, for a man who both threw and caught. */
+export type Role = "receiver" | "passer" | "runner";
+export interface FieldPerson { id: string; name: string; role: Role; plays: number }
+
+/** Whoever threw, caught or ran in these plays, most plays first. A man who both threw and caught is in it twice. */
+export function peopleIn(plays: readonly (PassPlay | RunPlay)[]): FieldPerson[] {
+  const by = new Map<string, FieldPerson>();
+  const add = (p: { id: string; name: string } | null, role: Role) => {
+    if (p) by.set(`${role} ${p.id}`, { id: p.id, name: p.name, role, plays: (by.get(`${role} ${p.id}`)?.plays ?? 0) + 1 });
+  };
+  for (const p of plays) {
+    if ("runner" in p) add(p.runner, "runner");
+    else {
+      add(p.receiver, "receiver");
+      add(p.passer, "passer");
+    }
+  }
+  return [...by.values()].sort((a, b) => b.plays - a.plays);
+}
+
+/**
+ * Who the address picks out (who={id}&as={role}) among the people of the plays on the field. A role he has
+ * no such play in counts for nothing: `as=receiver` stays there when the field changes to runs.
+ * Without one it is the role he has more plays in.
+ */
+export function pickPerson(people: readonly FieldPerson[], who: string | null, as: string | null): FieldPerson | null {
+  const his = people.filter((p) => p.id === who);
+  return his.find((p) => p.role === as) ?? his[0] ?? null;
+}
+
+/** Everyone on a team's field: of its called runs, or of its throws. */
+export function peopleOnField(file: PlaysFile, type: SeasonType, runs: boolean): FieldPerson[] {
+  const mine = (p: { game: { seasonType: SeasonType } }) => p.game.seasonType === type;
+  return peopleIn(runs ? (file.runs?.plays ?? []).map((t) => runPlay(file, t)).filter((r) => mine(r) && !r.scramble) : (file.throws?.plays ?? []).map((t) => passPlay(file, t)).filter(mine));
 }
 
 /** The weeks each passer threw in: how a change of quarterback shows. */
