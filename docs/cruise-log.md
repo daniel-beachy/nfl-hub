@@ -24,6 +24,7 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-27 12:25 UTC | done | P10 | Report only: docs/qa/2026-12-27-M3.md, 22 findings: 2 blockers (2020 targets of David Johnson shown as Duke Johnson's; touchdowns after a lateral shown as the first receiver's), 5 majors, 14 minor, 1 polish. Box scores, EPA, shares, percentiles and left/right agree with ESPN or a second calculation. Not checked: CPOE against an outside source, Safari, Firefox, real phones. Subagents: 2 Opus
 2026-12-27 12:25 UTC | lock | P11
 2026-12-27 13:12 UTC | done | P11 | 20 of the 22 findings in docs/qa/2026-12-27-M3.md fixed, both blockers and all five majors among them; live and looked at. Targets and runs now go by the league's player ids (David and Duke Johnson, 2020), and a touchdown after a lateral is no longer the first receiver's. Left: load time beyond the player page (12) and a floor for early weeks (20), plus three small points of 22. The spoiler test that failed now and then under load was a race in the test, on older code too; it is stricter now and passed 60 of 60. During the work one push went to main with that test failing; the cause was found and fixed in the next push. The run that wrote the report also fixed it. Not tried on a real phone, Safari or Firefox. Subagents: none
+2026-12-28 00:06 UTC | lock | B1
 
 ## For the owner
 
