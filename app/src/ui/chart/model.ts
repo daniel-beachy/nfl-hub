@@ -126,6 +126,30 @@ export function rankByLatest<T extends { values: Values }>(rows: readonly T[], i
   return ranked.sort((a, b) => Number(b.last[0] === newest) - Number(a.last[0] === newest) || b.last[1] - a.last[1]);
 }
 
+/** Up to this many lines are all drawn in color; with more, only the leaders are. */
+export const ALL_IN_COLOR = 6;
+const LEADERS = 5;
+
+/**
+ * The lines a reader should be able to follow: the isolated ones; else all of a few; else,
+ * of many, the five highest at the end of the range and the favorite. The rest are drawn
+ * grey, as the field the leaders stand out from.
+ */
+export function followed(lines: readonly { id: string; values: Values }[], i0: number, i1: number, isolated: readonly string[], favorite: string | null): Set<string> {
+  const present = isolated.filter((id) => lines.some((l) => l.id === id));
+  if (present.length) return new Set(present);
+  if (lines.length <= ALL_IN_COLOR) return new Set(lines.map((l) => l.id));
+  const top = rankByLatest(lines, i0, i1).slice(0, LEADERS).map((r) => r.row.id);
+  return new Set(favorite !== null && lines.some((l) => l.id === favorite) ? [...top, favorite] : top);
+}
+
+/** A name cut to `room` pixels at the end of a line, about 6.4 pixels a letter. */
+export function fitLabel(label: string, room: number): string {
+  const most = Math.max(3, Math.floor(room / LETTER));
+  return label.length <= most ? label : `${label.slice(0, most - 1).trimEnd()}…`;
+}
+export const LETTER = 6.4;
+
 /** Days a source may lag the chart's latest date before its tab says "stale since" (plan 7.4). */
 export const STALE_AFTER_DAYS = 3;
 

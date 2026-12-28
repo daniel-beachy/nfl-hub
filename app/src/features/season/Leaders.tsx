@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { LEADER_CATEGORIES, seasonLeadersSchema, type LeaderCategoryId, type SeasonLeaders } from "../../../../shared/leaders.ts";
 import { loadData, type Loaded } from "../../lib/data.ts";
 import { usePrefs } from "../../lib/prefs.ts";
-import { SOURCE_INFO } from "../../ui/chart/model.ts";
+import { followed, SOURCE_INFO } from "../../ui/chart/model.ts";
 import { TimeSeriesChart } from "../../ui/chart/TimeSeriesChart.tsx";
 import { useChartView } from "../../ui/chart/useChartView.ts";
 import { Card, Grid, Notice } from "../../ui/primitives.tsx";
@@ -30,6 +30,7 @@ function Race({ data }: { data: SeasonLeaders }) {
   const format = formatter(cat.decimals);
   const lines = leaders.map((l) => ({ id: l.playerId, label: l.name.split(" ").slice(1).join(" ") || l.name, color: l.team ? teamColor(l.team, theme) : neutral, values: l.cumulative }));
   const fav = leaders.find((l) => l.team === favoriteTeam && favoriteTeam !== null)?.playerId ?? null;
+  const lit = followed(lines, 0, data.weeks.length - 1, view.isolated, fav);
   return (
     <Card
       title="Season race"
@@ -62,7 +63,7 @@ function Race({ data }: { data: SeasonLeaders }) {
       <div className={chartCss.legend} role="group" aria-label={`Players in the ${cat.label} race. Tap to isolate.`}>
         {leaders.map((l) => (
           <button key={l.playerId} type="button" className={chartCss.chip} aria-pressed={view.isolated.includes(l.playerId)} onClick={() => view.toggleIsolated(l.playerId)}>
-            <span className={chartCss.swatch} style={{ background: l.team ? teamColor(l.team, theme) : neutral }} />
+            <span className={chartCss.swatch} style={lit.has(l.playerId) ? { background: l.team ? teamColor(l.team, theme) : neutral } : undefined} />
             {l.name}
             <span className={chartCss.chipValue}>{format(l.total)}</span>
           </button>
