@@ -200,7 +200,7 @@ Checks before the manifest is written: every column in the dataset's `required` 
                          "conference": 0.1532, "superBowl": 0.0811, "wins": 10.12 } } },
     { "date": "2026-09-11", "week": 1, "phase": "regular", "weekComplete": false, "gamesPlayed": 1, "gamesLeft": 271, "teams": { } }
   ],
-  "current": {                               // null once the season is over
+  "current": {                               // null when no game is scheduled: once the season is over, and until the wild card games are on the schedule
     "date": "2026-11-13",                    // the latest point
     "winDist": { "KC": [0, 0, 0.0001, ...] },  // chance of exactly 0 to 17 wins
     "games": [ { "id": "2026_11_NYJ_NE", "week": 11, "date": "2026-11-15", "home": "NE", "away": "NYJ", "homeWinProb": 0.6123 } ]
@@ -217,6 +217,7 @@ Rules:
 
 - **Only results known at the time.** A point dated `D` is `forecast(asOf(games, D))`: games before `D` count with their results, later results are blanked and later playoff games dropped. `asOf` is the only way games are limited. Past seasons are therefore "computed afterwards from results known at the time", with parameters tuned on 2010 to 2019.
 - **Points:** the preseason point (week 0), dated the season's first game day, then one point per game day once every game that day is final, dated the next day so it lines up with the snapshot captured that morning. A game day still being played gets no point yet. A game that was never played does not hold back later points (it counts as settled once a later game is final).
+- **Playoff matchups:** `current.games` also lists the playoff games already on the schedule on the day of the run, with odds from the latest ratings (since 2026-12-28). No point uses them: on the date of an earlier point nobody knew who would play.
 - **Between points the forecast does not change** (no game was played), so the forecast for any date is the latest point on or before it, and the preseason point also stands for every earlier date of its season. `compile.ts` relies on this; it is exact, not interpolation.
 - **Weekly view:** points with `weekComplete: true` are the day after the last game of `week`. `week` follows nflverse numbering: regular weeks 1 to 18 (17 in 2020), then the postseason rounds.
 - **Standings** are the regular season as of the latest point, "if the season ended today", ordered by the same tiebreaker code that reproduces the real 2020 to 2025 seeds (`pipeline/model/standings.ts`). A tie still level after every tiebreaker step is broken by a coin flip seeded with the season, so it is stable from run to run. Added 2026-11-16 (`MODEL_VERSION` 2).
