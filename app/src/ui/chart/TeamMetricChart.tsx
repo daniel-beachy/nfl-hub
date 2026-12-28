@@ -5,7 +5,8 @@ import { setSourcePref, usePrefs } from "../../lib/prefs.ts";
 import { Badge, Card } from "../primitives.tsx";
 import { teamColor } from "../theme.ts";
 import { ChartControls } from "./ChartControls.tsx";
-import { chooseSource, followed, lastValue, nearestIndex, rangeIndexes, shortDate, SOURCE_INFO, sourcesWithData, staleSince, type Values } from "./model.ts";
+import { chooseSource, followed, hasData, nearestIndex, rangeIndexes, rankByLatest, shortDate, SOURCE_INFO, sourcesWithData, staleSince, type Values } from "./model.ts";
+import { AsOf, ShowAll } from "./legend.tsx";
 import { SourceTabs, type SourceTab } from "./SourceTabs.tsx";
 import { TimeSeriesChart, type Line } from "./TimeSeriesChart.tsx";
 import { spanStart, useChartView } from "./useChartView.ts";
@@ -16,10 +17,17 @@ import css from "./TeamMetricChart.module.css";
 //   - the view (isolated teams, span, weekly or daily, hovered day) is one state object
 //     that the source choice cannot touch;
 //   - tabs are computed from the data, so a tab exists exactly when it has something to show;
-//   - the chosen source is remembered per metric and silently falls back when it has no data.
+//   - the chosen source is remembered per metric and silently falls back when it has no data;
+//   - the buttons under the chart always hold the source's newest numbers (the daily file), also
+//     when the chart ends at the last finished week, and a number the source no longer quotes
+//     comes last, with its date.
 
-/** "18%", "6.8%", and "<0.1%" for a chance that is real but would round to zero. */
-export const formatPercent = (v: number) => (v > 0 && v < 0.0005 ? "<0.1%" : `${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)}%`);
+/** "18%", "6.8%", "99.6%"; "<0.1%" and ">99.9%" for a chance that would round to none or to certain but is neither. */
+export const formatPercent = (v: number) => {
+  if (v > 0 && v < 0.0005) return "<0.1%";
+  if (v < 1 && v >= 0.9995) return ">99.9%";
+  return `${(v * 100).toFixed((v > 0 && v < 0.1) || (v < 1 && v >= 0.995) ? 1 : 0)}%`;
+};
 export const formatWins = (v: number) => v.toFixed(1);
 
 
@@ -51,16 +59,15 @@ export function TeamMetricChart({ title, metric, daily, weekly, teams = TEAM_IDS
     valuesBySource[id] = teams.flatMap((t) => (block.teams[t] ? [block.teams[t]] : []));
   }
   const available = range ? sourcesWithData(valuesBySource, range[0], range[1]) : [];
-  const source = chooseSource(available, sources[prefKey]);
+  const axisEnd = daily.dates.at(-1) ?? lastDate;
+  const staleOf = (id: SeriesSourceId) => staleSince(blocks[id]!.availability.lastDate, axisEnd!);
+  const source = chooseSource(available, sources[prefKey], (id) => staleOf(id) !== null);
 
   // No source has anything for this chart: draw nothing, so a page never shows an empty
   // chart or a "not available" message (plan 8.2). The page simply has one chart fewer.
   if (!range || !lastDate || !source) return null;
 
-  const tabs: SourceTab[] = available.map((id) => {
-    const last = blocks[id]!.availability.lastDate;
-    return { id, lastDate: last, staleSince: staleSince(last, daily.dates.at(-1) ?? lastDate) };
-  });
+  const tabs: SourceTab[] = available.map((id) => ({ id, lastDate: blocks[id]!.availability.lastDate, staleSince: staleOf(id) }));
   const current = tabs.find((t) => t.id === source)!;
 
   // Compare mode needs exactly one team; otherwise it quietly stays off.
@@ -79,10 +86,15 @@ export function TeamMetricChart({ title, metric, daily, weekly, teams = TEAM_IDS
       })
     : teamLines;
 
-  const lit = followed(teamLines, range[0], range[1], view.isolated, favoriteTeam);
-  const legend = teamLines
-    .map((l) => ({ line: l, last: lastValue(l.values, range[0], range[1]) }))
-    .sort((a, b) => (b.last?.[1] ?? -1) - (a.last?.[1] ?? -1));
+  const end = daily.dates.length - 1;
+  const newest = teams.flatMap((t) => {
+    const values = daily.metrics[metric]?.[source]?.teams[t];
+    return values ? [{ id: t, color: teamColor(t, theme), values }] : [];
+  });
+  const legend = rankByLatest(newest, 0, end);
+  const lit = followed(newest, 0, end, view.isolated, favoriteTeam);
+  // A team this source has nothing for in view stays isolated for the others, but does not empty this chart.
+  const isolated = view.isolated.filter((id) => teamLines.some((l) => l.id === id && hasData(l.values, range[0], range[1])));
 
   return (
     <Card
@@ -110,25 +122,24 @@ export function TeamMetricChart({ title, metric, daily, weekly, teams = TEAM_IDS
         range={range}
         format={format}
         zeroBased={metric !== "wins"}
-        isolated={comparing ? [] : view.isolated}
+        isolated={comparing ? [] : isolated}
+        lit={comparing ? new Set(available) : lit}
         emphasized={comparing ? null : favoriteTeam}
         hoverIndex={view.hoverDate ? nearestIndex(file.dates, view.hoverDate) : null}
         onHover={(i) => view.setHoverDate(i === null ? null : (file.dates[i] ?? null))}
         height={height}
       />
+      <AsOf legend={legend} dates={daily.dates} />
       <div className={css.legend} role="group" aria-label={`Teams in ${title}. Tap to isolate.`}>
-        {legend.map(({ line, last }) => (
-          <button key={line.id} type="button" className={css.chip} aria-pressed={view.isolated.includes(line.id)} data-favorite={line.id === favoriteTeam} onClick={() => view.toggleIsolated(line.id)}>
+        {legend.map(({ row: line, last, current: quoted }) => (
+          <button key={line.id} type="button" className={css.chip} data-old={!quoted} aria-pressed={view.isolated.includes(line.id)} data-favorite={line.id === favoriteTeam} onClick={() => view.toggleIsolated(line.id)}>
             <span className={css.swatch} style={lit.has(line.id) ? { background: line.color } : undefined} />
-            {line.label}
-            <span className={css.chipValue}>{last ? format(last[1]) : "–"}</span>
+            {line.id}
+            <span className={css.chipValue}>{format(last[1])}</span>
+            {!quoted && <span className={css.chipDate}>{shortDate(daily.dates[last[0]]!)}</span>}
           </button>
         ))}
-        {view.isolated.length > 0 && (
-          <button type="button" className={css.clear} onClick={view.clearIsolated}>
-            Show all
-          </button>
-        )}
+        {view.isolated.length > 0 && <ShowAll onClear={view.clearIsolated} />}
       </div>
     </Card>
   );

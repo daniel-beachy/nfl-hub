@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { AWARD_MARKETS, CONFERENCES, DIVISION_NAMES, type AwardMarket } from "../../../../shared/ids.ts";
 import type { SeasonSeries } from "../../../../shared/series.ts";
@@ -100,9 +101,10 @@ function SubNav({ views }: { views: readonly { value: View; label: string }[] })
   return <Segmented label="Season view" options={views} value={value} onChange={(v) => navigate({ pathname: v === "outlook" ? "/season" : `/season/${v}`, search })} />;
 }
 
-function Loaded({ season, daily, weekly }: { season: number; daily: SeasonSeries; weekly: SeasonSeries | null }) {
+/** `daily` is null when its file failed: Standings and Leaders have their own files and still work. */
+function Loaded({ season, daily, weekly, failed }: { season: number; daily: SeasonSeries | null; weekly: SeasonSeries | null; failed: ReactNode }) {
   const { search } = useLocation();
-  const awards = AWARD_MARKETS.some((m) => hasAward(daily, m));
+  const awards = daily !== null && AWARD_MARKETS.some((m) => hasAward(daily, m));
   const views = [{ value: "outlook" as const, label: "Outlook" }, { value: "standings" as const, label: "Standings" }, { value: "leaders" as const, label: "Leaders" }, ...(awards ? [{ value: "awards" as const, label: "Awards" }] : [])];
   return (
     <>
@@ -110,10 +112,11 @@ function Loaded({ season, daily, weekly }: { season: number; daily: SeasonSeries
         <SubNav views={views} />
       </div>
       <Routes>
-        <Route index element={<Outlook daily={daily} weekly={weekly} />} />
+        <Route index element={daily ? <Outlook daily={daily} weekly={weekly} /> : failed} />
         <Route path="standings" element={<Standings season={season} />} />
         <Route path="leaders" element={<Leaders season={season} />} />
         {awards && <Route path="awards" element={<Awards daily={daily} weekly={weekly} />} />}
+        {!daily && <Route path="awards" element={failed} />}
         <Route path="*" element={<Navigate to={{ pathname: "/season", search }} replace />} />
       </Routes>
     </>
@@ -131,19 +134,28 @@ export function SeasonPage() {
         title="Season"
         note={
           past
-            ? `${season} from the Hub Model only: odds were not captured before 2026, so these forecasts were computed afterwards from results known at the time.`
+            ? `Odds for ${season} are from the Hub Model only: none were captured before 2026, so these forecasts were computed afterwards from results known at the time.`
             : `${season} championship, division and playoff odds, over the season.`
         }
       >
         <SeasonSelect season={season} onChange={setSeason} />
       </PageHeader>
       {files === null && <Notice title="Loading…" />}
-      {files && files.daily.state !== "ok" && (
-        <Notice tone="bad" title="Season numbers could not be loaded">
-          {files.daily.state === "missing" ? `Nothing has been published for ${season} yet.` : files.daily.message}
-        </Notice>
+      {files && (
+        <Loaded
+          key={season}
+          season={season}
+          daily={files.daily.state === "ok" ? files.daily.data : null}
+          weekly={files.weekly.state === "ok" ? files.weekly.data : null}
+          failed={
+            files.daily.state !== "ok" && (
+              <Notice tone="bad" title="Season numbers could not be loaded">
+                {files.daily.state === "missing" ? `Nothing has been published for ${season} yet.` : files.daily.message}
+              </Notice>
+            )
+          }
+        />
       )}
-      {files?.daily.state === "ok" && <Loaded key={season} season={season} daily={files.daily.data} weekly={files.weekly.state === "ok" ? files.weekly.data : null} />}
     </>
   );
 }

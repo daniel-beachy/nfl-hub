@@ -25,6 +25,12 @@ describe("source tabs", () => {
     expect(chooseSource(["hub"], "not-a-source")).toBe("hub");
     expect(chooseSource([], "hub")).toBeNull();
   });
+  it("without a choice it passes over a stale source, unless there is no other (QA-M1-5)", () => {
+    const stale = (id: string) => id === "consensus";
+    expect(chooseSource(["consensus", "hub", "kalshi"], undefined, stale)).toBe("hub");
+    expect(chooseSource(["consensus", "hub"], "consensus", stale)).toBe("consensus");
+    expect(chooseSource(["consensus"], undefined, stale)).toBe("consensus");
+  });
   it("hasData respects the range", () => {
     expect(hasData([null, 1, null], 0, 0)).toBe(false);
     expect(hasData([null, 1, null], 0, 5)).toBe(true);
@@ -90,6 +96,22 @@ describe("rankByLatest", () => {
     expect(rankByLatest(rows, 0, 3).map((r) => r.row.name)).toEqual(["leader", "second", "gone too", "long gone"]);
     expect(rankByLatest(rows, 0, 0).map((r) => r.row.name)).toEqual(["long gone", "leader"]);
     expect(rankByLatest([], 0, 3)).toEqual([]);
+  });
+});
+
+describe("rankByLatest, ties and old prices", () => {
+  it("orders equal lines by the last day they differed: the beaten finalist before the alphabet (QA-M1-6)", () => {
+    const rows = [
+      { name: "ARI", values: [0.3, 0, 0, 0] },
+      { name: "ATL", values: [0.1, 0, 0, 0] },
+      { name: "KC", values: [0.2, 0.4, 0.6, 1] },
+      { name: "PHI", values: [0.05, 0.3, 0.4, 0] },
+      { name: "SF", values: [0.1, 0.3, 0, 0] },
+    ];
+    expect(rankByLatest(rows, 0, 3).map((r) => r.row.name)).toEqual(["KC", "PHI", "SF", "ARI", "ATL"]);
+  });
+  it("says which lines are off the board (QA-M1-2)", () => {
+    expect(rankByLatest([{ n: "TB", values: [0.15, null] }, { n: "CAR", values: [0.1, 0.05] }], 0, 1).map((r) => [r.row.n, r.current])).toEqual([["CAR", true], ["TB", false]]);
   });
 });
 

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { LEADER_CATEGORIES, seasonLeadersSchema, type LeaderCategoryId, type SeasonLeaders } from "../../../../shared/leaders.ts";
 import { loadData, type Loaded } from "../../lib/data.ts";
 import { usePrefs } from "../../lib/prefs.ts";
+import { ShowAll } from "../../ui/chart/legend.tsx";
 import { followed, SOURCE_INFO } from "../../ui/chart/model.ts";
 import { TimeSeriesChart } from "../../ui/chart/TimeSeriesChart.tsx";
 import { useChartView } from "../../ui/chart/useChartView.ts";
@@ -69,11 +70,7 @@ function Race({ data }: { data: SeasonLeaders }) {
             <span className={chartCss.chipValue}>{format(l.total)}</span>
           </button>
         ))}
-        {view.isolated.length > 0 && (
-          <button type="button" className={chartCss.clear} onClick={view.clearIsolated}>
-            Show all
-          </button>
-        )}
+        {view.isolated.length > 0 && <ShowAll onClear={view.clearIsolated} />}
       </div>
     </Card>
   );
@@ -83,20 +80,21 @@ function Lists({ data }: { data: SeasonLeaders }) {
   const { byId } = usePlayerLinks(data.season);
   const { theme, favoriteTeam } = usePrefs();
   return (
-    <Grid min={18}>
+    <Grid min={20}>
       {LEADER_CATEGORIES.filter((c) => (data.categories[c.id]?.length ?? 0) > 0).map((c) => {
         const format = formatter(c.decimals);
+        const totals = data.categories[c.id]!.map((l) => format(l.total));
         return (
           <Card key={c.id} title={c.label}>
             <ol className={css.list} data-category={c.id}>
-              {data.categories[c.id]!.map((l) => (
-                <li key={l.playerId} data-favorite={l.team !== null && l.team === favoriteTeam}>
+              {data.categories[c.id]!.map((l, i) => (
+                <li key={l.playerId} data-rank={totals.indexOf(totals[i]!) + 1} data-favorite={l.team !== null && l.team === favoriteTeam}>
                   <span className={css.swatch} style={l.team ? { background: teamColor(l.team, theme) } : undefined} />
                   <span className={css.name}>{byId(l.playerId) ? <Link to={byId(l.playerId)!}>{l.name}</Link> : l.name}</span>
                   <span className={css.meta}>
                     {l.team ?? ""} {l.position ?? ""}
                   </span>
-                  <span className={css.total}>{format(l.total)}</span>
+                  <span className={css.total}>{totals[i]}</span>
                 </li>
               ))}
             </ol>
@@ -118,10 +116,12 @@ export function Leaders({ season }: { season: number }) {
   if (file === null) return <Notice title="Loading…" />;
   if (file.state !== "ok") return <Notice tone="bad" title="Stat leaders could not be loaded">{file.state === "missing" ? `Leaders for ${season} have not been published yet.` : file.message}</Notice>;
   const data = file.data;
+  // `dates` are the last game day of each week, by the schedule: before the day after, the week is not over.
+  const underWay = data.dates.length > 0 && data.generatedAt.slice(0, 10) <= data.dates.at(-1)!;
   return (
     <div className={css.stack}>
       <p className={css.note}>
-        Regular season{data.weeks.length ? `, through week ${data.weeks.at(-1)}` : ""}. From nflverse player stats.
+        Regular season{data.weeks.length ? `, ${underWay ? "with the games of" : "through"} week ${data.weeks.at(-1)}${underWay ? " played so far" : ""}` : ""}. From nflverse player stats.
       </p>
       <Race data={data} />
       <Lists data={data} />

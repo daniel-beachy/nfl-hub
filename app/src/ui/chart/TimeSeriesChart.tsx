@@ -1,5 +1,5 @@
 import { scaleLinear } from "d3-scale";
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react";
 import { fitLabel, followed, lastValue, LETTER, segments, shortDate, spreadLabels, type Values } from "./model.ts";
 import css from "./TimeSeriesChart.module.css";
 
@@ -26,6 +26,8 @@ export interface TimeSeriesChartProps {
   format: (v: number) => string;
   /** Ids drawn at full strength while everything else is dimmed. Empty means no isolation. */
   isolated?: readonly string[];
+  /** Ids in color with their name at the end. Without it the chart picks them itself (`followed`). */
+  lit?: ReadonlySet<string>;
   /** Drawn thicker, on top and always in color: the favorite team. */
   emphasized?: string | null;
   hoverIndex: number | null;
@@ -54,11 +56,12 @@ function useWidth() {
   return [ref, width] as const;
 }
 
-export function TimeSeriesChart({ label, dates, weeks, lines, range, format, isolated = [], emphasized = null, hoverIndex, onHover, zeroBased = true, height = 300 }: TimeSeriesChartProps) {
+export function TimeSeriesChart({ label, dates, weeks, lines, range, format, isolated = [], lit: chosen, emphasized = null, hoverIndex, onHover, zeroBased = true, height = 300 }: TimeSeriesChartProps) {
   const [ref, width] = useWidth();
   const [i0, i1] = range;
-  const color = useMemo(() => followed(lines, i0, i1, isolated, emphasized), [lines, i0, i1, isolated, emphasized]);
-  const right = Math.min(END_ROOM.max, Math.max(END_ROOM.min, ...lines.filter((l) => color.has(l.id)).map((l) => l.label.length * LETTER + 10)));
+  const color = useMemo(() => chosen ?? followed(lines, i0, i1, isolated, emphasized), [chosen, lines, i0, i1, isolated, emphasized]);
+  const clip = useId();
+  const right = Math.min(END_ROOM.max, Math.max(END_ROOM.min, ...lines.filter((l) => color.has(l.id)).map((l) => l.label.length * LETTER + 14)));
   const innerW = Math.max(0, width - M.left - right);
   const innerH = height - M.top - M.bottom;
   const isolating = isolated.length > 0;
@@ -119,12 +122,30 @@ export function TimeSeriesChart({ label, dates, weeks, lines, range, format, iso
     return ticks;
   }, [i0, i1, xs, weeks]);
 
+  // A finger can't leave the chart the way a mouse does: a second tap on the same day, a tap
+  // outside this chart's card, or Escape puts the reading away. A tap on the source tabs keeps it.
+  const closed = useRef(false);
+  useEffect(() => {
+    if (hoverIndex === null) return;
+    const away = (e: globalThis.PointerEvent) => !(ref.current?.closest("section") ?? ref.current)?.contains(e.target as Node) && onHover(null);
+    const escape = (e: KeyboardEvent) => e.key === "Escape" && onHover(null);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [hoverIndex, onHover, ref]);
+
   const onPointer = (e: PointerEvent<SVGRectElement>) => {
+    const down = e.type === "pointerdown";
+    if (e.pointerType !== "mouse" && !down && closed.current) return;
     const box = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - box.left;
     let best = i0;
     for (let i = i0; i <= i1; i++) if (Math.abs((xs[i] ?? 0) - px) < Math.abs((xs[best] ?? 0) - px)) best = i;
-    onHover(best);
+    closed.current = down && e.pointerType !== "mouse" && best === hoverIndex;
+    onHover(closed.current ? null : best);
   };
 
   const hover = hoverIndex !== null && hoverIndex >= i0 && hoverIndex <= i1 ? hoverIndex : null;
@@ -156,6 +177,11 @@ export function TimeSeriesChart({ label, dates, weeks, lines, range, format, iso
                 {weeks ? (weeks[i] === 0 ? "Pre" : `Wk ${weeks[i]}`) : shortDate(dates[i] ?? "")}
               </text>
             ))}
+            {/* The scale follows the isolated line, so the others can run far past it: they stop at the edge of the plot. */}
+            <clipPath id={clip}>
+              <rect x={-4} y={-4} width={innerW + 8} height={innerH + 8} />
+            </clipPath>
+            <g clipPath={`url(#${clip})`} pointerEvents="none">
             {ordered.map((line) => {
               const { runs, bridges } = segments(line.values, i0, i1);
               const isFav = line.id === emphasized;
@@ -170,6 +196,7 @@ export function TimeSeriesChart({ label, dates, weeks, lines, range, format, iso
                 </g>
               );
             })}
+            </g>
             {labelled.map((e, k) => (
               <text key={e.line.id} x={innerW + 6} y={labelYs[k]} dy="0.32em" fill={e.line.color} className={e.line.id === emphasized ? css.endLabelStrong : css.endLabel}>
                 {fitLabel(e.line.label, right - 8)}

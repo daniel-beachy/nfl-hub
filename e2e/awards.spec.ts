@@ -19,7 +19,8 @@ test("every award chart renders for 2026 and a source switch keeps the isolated 
   for (const title of AWARDS) {
     const card = page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: new RegExp(`^${title}`) }) });
     await expect(card, title).toHaveCount(1);
-    expect(await card.locator("svg g[data-line]").count(), title).toBeGreaterThan(1);
+    // The chart draws once it knows its width, a moment after its card is there.
+    await expect.poll(() => card.locator("svg g[data-line]").count(), title).toBeGreaterThan(1);
   }
   await expect(page.getByText(/not available|no numbers/i)).toHaveCount(0);
 

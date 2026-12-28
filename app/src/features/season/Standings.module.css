@@ -5,6 +5,7 @@
 }
 .scroll {
   overflow-x: auto;
+  container-type: inline-size;
 }
 .table {
   width: 100%;
@@ -14,7 +15,7 @@
 }
 .table th,
 .table td {
-  padding: var(--space-2) var(--space-2);
+  padding: var(--space-2) 0.3rem;
   text-align: right;
   white-space: nowrap;
 }
@@ -64,10 +65,20 @@
   color: var(--text-muted);
   font-weight: 400;
 }
-@media (max-width: 480px) {
+@container (max-width: 37rem) {
   .nick {
     display: none;
   }
+}
+/* On a phone the odds scroll sideways and the team stays. */
+.table thead th:first-child,
+.table tbody th[scope="row"] {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+}
+.table tr[data-favorite="true"] th[scope="row"] {
+  background: var(--surface-2);
 }
 .table tbody th[scope="row"] {
   text-transform: none;
