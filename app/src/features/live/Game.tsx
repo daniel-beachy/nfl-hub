@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { getTeam, type TeamId } from "../../../../shared/teams.ts";
 import type { GameView } from "../../lib/espn/timeshift.ts";
+import { periodLabel } from "../../lib/periods.ts";
 import { Badge, Card, Notice, PageHeader } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
 import { analyze, playText, type Analysis } from "./analysis.ts";
@@ -28,10 +29,11 @@ function between(v: GameView): boolean {
 
 function statusText(v: GameView): string {
   if (v.status === "pre") return `Kickoff ${kickoffText(v.kickoff)}`;
+  if (v.off) return v.off;
   if (v.status === "final") return v.period && v.period > 4 ? "Final (OT)" : "Final";
   if (!v.period) return "Under way";
   if (between(v)) return v.period === 2 ? "Halftime" : v.period < 4 ? `End of Q${v.period}` : v.period === 4 ? "End of regulation" : "End of OT";
-  return `${v.period > 4 ? (v.period > 5 ? `${v.period - 4}OT` : "OT") : `Q${v.period}`} ${v.clock ?? ""}`.trim();
+  return `${periodLabel(v.period)} ${v.clock ?? ""}`.trim();
 }
 
 export function Game() {
@@ -45,7 +47,7 @@ export function Game() {
   const model = useHubModel(view ? seasonOf(view.kickoff) : null);
   // nflverse's official EPA (M2-8), asked for only once the game is final for the viewer,
   // so neither the file nor the request can get ahead of the delay.
-  const final = view?.status === "final";
+  const final = view?.status === "final" && !view.off;
   const official = useOfficial(final ? seasonOf(view.kickoff) : null, final ? view.id : null);
   useEffect(() => {
     feed.openGame(id ?? null);
@@ -78,6 +80,7 @@ export function Game() {
         {!view && gameHealth.status === "retrying" && <Notice title="This game could not be loaded" tone="warn">{gameHealth.error}</Notice>}
         {view && <Header view={view} cutoff={cutoff} hub={hub} analysis={analysis} />}
         {view && view.status === "pre" && <Notice title="Not started yet">Plays, win probability and stats appear here from kickoff.</Notice>}
+        {view?.off && <Notice title={view.off}>ESPN lists this game as not played, so there is no score and there are no plays.</Notice>}
         {view && analysis && view.plays.length > 0 && (
           <>
             <WpChart view={view} analysis={analysis} />
@@ -130,7 +133,7 @@ function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: numbe
         {team(view.home, view.score?.home, "home")}
       </div>
       {s && view.status === "in" && !between(view) && <FieldStrip view={view} />}
-      <div className={css.headerFoot}>
+      {!view.off && <div className={css.headerFoot}>
         {view.status !== "pre" && homeWp !== null ? (
           <WpBar home={view.home} away={view.away} homeWp={homeWp} label={wpLabel} />
         ) : hub !== null ? (
@@ -144,14 +147,14 @@ function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: numbe
         )}
         <div className={css.headerBadges}>
           {view.box.state === "syncing" && <Badge tone="warn">box score syncing, {view.box.seconds} s</Badge>}
-          {analysis?.hasEpa && view.status !== "pre" && <EpaSourceBadge analysis={analysis} />}
+          {analysis?.hasEpa && view.plays.length > 0 && <EpaSourceBadge analysis={analysis} />}
           {hub !== null && view.status !== "pre" && (
             <span className={css.meta}>
               Hub pregame: {hub >= 0.5 ? view.home : view.away} {Math.round(Math.max(hub, 1 - hub) * 100)}%
             </span>
           )}
         </div>
-      </div>
+      </div>}
     </Card>
   );
 }

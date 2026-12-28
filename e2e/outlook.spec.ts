@@ -31,7 +31,8 @@ for (const season of [2026, 2022]) {
       const card = page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: new RegExp(`^${title}`) }) });
       await expect(card, title).toHaveCount(1);
       await expect(card.getByRole("tab", { selected: true }), title).toHaveCount(1);
-      expect(await card.locator("svg g[data-line]").count(), title).toBeGreaterThan(1);
+      // The lines are drawn once the card knows its width, a moment after it appears.
+      await expect.poll(() => card.locator("svg g[data-line]").count(), { message: title }).toBeGreaterThan(1);
     }
     await expect(page.getByText(/not available|no numbers/i)).toHaveCount(0);
     const note = page.getByText(/Hub Model only/);

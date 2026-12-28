@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { TeamId } from "../../../../shared/teams.ts";
 import type { BoxPlayerGroup } from "../../lib/espn/game.ts";
 import type { GameView } from "../../lib/espn/timeshift.ts";
+import { periodLabel } from "../../lib/periods.ts";
 import { Badge, Card, Notice, Segmented } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
 import { usePlayerLinks, type PlayerLinks } from "../players/links.ts";
@@ -18,7 +19,7 @@ import css from "./Live.module.css";
 const FEED_PAGE = 25;
 type Filter = "all" | "big" | "scoring";
 
-const isBig = (r: PlayRow) => r.play.scoring || r.play.turnover || r.explosive || (r.wpa !== null && Math.abs(r.wpa) >= 0.05);
+const isBig = (r: PlayRow) => r.play.scoring || r.play.turnover || r.giveaways.length > 0 || r.explosive || (r.wpa !== null && Math.abs(r.wpa) >= 0.05);
 
 function TeamChip({ team }: { team: TeamId | null }) {
   const { colorOf } = useTeamColors();
@@ -63,7 +64,7 @@ export function PlayFeed({ view, analysis }: { view: GameView; analysis: Analysi
             <li key={r.play.id} className={css.play} data-play={r.play.id} data-scoring={r.play.scoring || undefined}>
               <div className={css.playMain}>
                 <span className={css.meta}>
-                  <TeamChip team={r.kind === "none" ? null : r.offense} /> Q{r.play.period} {r.play.clock}
+                  <TeamChip team={r.kind === "none" ? null : r.offense} /> {periodLabel(r.play.period)} {r.play.clock}
                   {r.kind !== "none" && r.play.start.text ? ` · ${r.play.start.text}` : ""}
                   {r.kind !== "none" && r.play.start.possessionText ? ` at ${r.play.start.possessionText}` : ""}
                 </span>
@@ -160,7 +161,7 @@ const ROWS: CompareRow[] = [
   { label: "Third downs", value: (t) => (t.thirdDowns.att ? t.thirdDowns.conv / t.thirdDowns.att : null), format: (_, t) => `${t.thirdDowns.conv} of ${t.thirdDowns.att}`, better: 1 },
   { label: "Explosive plays", stat: "explosive", value: (t) => t.explosive, format: (v) => String(v), better: 1 },
   { label: "Turnovers", value: (t) => t.turnovers, format: (v) => String(v), better: -1 },
-  { label: "Plays", value: (t) => t.plays, format: (v) => String(v), better: 0 },
+  { label: "Plays", value: (t) => t.total.plays, format: (v) => String(v), better: 0 },
 ];
 
 /** Which EPA the page shows; tapping it says why (plan 9.1: "a small label says which is shown"). */

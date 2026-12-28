@@ -20,10 +20,30 @@ export interface ReplayOptions {
   realNow?: () => number;
 }
 
+/**
+ * When each play happened, by id. A play ESPN gave no time (an official timeout, a
+ * defensive conversion) takes that of the play before it; without one it would never be
+ * shown and the replay would never end.
+ */
+function playTimes(drives: readonly EspnDrive[]): Map<string, number> {
+  const times = new Map<string, number>();
+  let last = -Infinity;
+  for (const p of drives.flatMap((d) => d.plays)) {
+    const own = Date.parse(p.wallclock ?? "");
+    if (Number.isFinite(own)) last = own;
+    times.set(p.id, last);
+  }
+  // Untimed plays before the first timed one: not before the game has begun.
+  const first = Math.min(...[...times.values()].filter(Number.isFinite));
+  for (const [id, t] of times) if (t === -Infinity) times.set(id, first);
+  return times;
+}
+
 /** The game as it stood at `at` (epoch ms), in ESPN's summary shape. */
 export function summaryAt(full: EspnSummary, at: number): EspnSummary {
-  const released = (d: EspnDrive) => d.plays.filter((p) => Date.parse(p.wallclock ?? "") <= at);
   const all = full.drives?.previous ?? [];
+  const times = playTimes(all);
+  const released = (d: EspnDrive) => d.plays.filter((p) => times.get(p.id)! <= at);
   const total = all.reduce((n, d) => n + d.plays.length, 0);
   const drives: EspnDrive[] = [];
   for (const d of all) {

@@ -2,6 +2,7 @@ import { scaleLinear } from "d3-scale";
 import { area, line } from "d3-shape";
 import { useId, useState, type PointerEvent } from "react";
 import type { GameView } from "../../lib/espn/timeshift.ts";
+import { periodLabel } from "../../lib/periods.ts";
 import { Card } from "../../ui/primitives.tsx";
 import { useTeamColors } from "../../ui/theme.ts";
 import { playText, type Analysis, type PlayRow } from "./analysis.ts";
@@ -15,8 +16,6 @@ import { useWidth } from "./parts.tsx";
 
 const H = 190;
 const M = { top: 12, right: 12, bottom: 22, left: 40 };
-
-const periodLabel = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? "OT" : `${p - 4}OT`);
 
 export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis }) {
   const [ref, width] = useWidth();
@@ -130,7 +129,7 @@ export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis
         {h ? (
           <>
             <span className={css.meta}>
-              Q{h.row.play.period} {h.row.play.clock} · {view.away} {h.row.play.awayScore}–{h.row.play.homeScore} {view.home} · {h.wp >= 0.5 ? view.home : view.away} {Math.round(Math.max(h.wp, 1 - h.wp) * 100)}% to win
+              {periodLabel(h.row.play.period)} {h.row.play.clock} · {view.away} {h.row.play.awayScore}–{h.row.play.homeScore} {view.home} · {h.wp >= 0.5 ? view.home : view.away} {Math.round(Math.max(h.wp, 1 - h.wp) * 100)}% to win
             </span>{" "}
             {playText(h.row.play)}
           </>
@@ -180,7 +179,7 @@ function Swings({ view, swings }: { view: GameView; swings: PlayRow[] }) {
               <span className={css.swingNum}>{i + 1}</span>
               <span>
                 <span className={css.meta}>
-                  Q{r.play.period} {r.play.clock}
+                  {periodLabel(r.play.period)} {r.play.clock}
                 </span>{" "}
                 {playText(r.play)}
               </span>

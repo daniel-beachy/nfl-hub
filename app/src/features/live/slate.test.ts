@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ModelSeason } from "../../../../shared/model.ts";
-import { normalizeScoreboard } from "../../lib/espn/game.ts";
-import { parseScoreboard } from "../../lib/espn/schemas.ts";
-import { slateAt, type SlateGameView } from "../../lib/espn/timeshift.ts";
+import { normalizeScoreboard, normalizeSummary } from "../../lib/espn/game.ts";
+import { parseScoreboard, parseSummary } from "../../lib/espn/schemas.ts";
+import { slateAt, viewAt, type SlateGameView } from "../../lib/espn/timeshift.ts";
 import { groupSlate, hubHomeWin, parseWeek, weekKey, weekLabel, weekOptions } from "./slate.ts";
 
 // A real scoreboard (2026-11-16: thirteen finals and the Monday night game), plus made-up
@@ -36,6 +36,46 @@ describe("groupSlate", () => {
   it("keeps a syncing game with the live ones", () => {
     const syncing: SlateGameView = { ...view.games[0]!, state: "in", score: null, syncing: true };
     expect(groupSlate({ ...view, games: [syncing] }, null).live).toHaveLength(1);
+  });
+});
+
+// ESPN's shape for a game that was called off, checked on 2022 week 17 (Buffalo at Cincinnati, "Canceled").
+describe("cancelled and postponed games", () => {
+  const event = (id: string, home: string, away: string, word: string) => ({
+    id,
+    date: "2026-11-15T18:00Z",
+    competitions: [
+      {
+        competitors: [
+          { homeAway: "home", team: { id: home }, score: "0" },
+          { homeAway: "away", team: { id: away }, score: "0" },
+        ],
+        status: { displayClock: "0:00", period: 0, type: { state: "post", shortDetail: word } },
+      },
+    ],
+  });
+  const made = parseScoreboard({ events: [event("1", "4", "2", "Canceled"), event("2", "12", "13", "Postponed"), event("3", "22", "25", "Final")] });
+  if (!made.ok) throw new Error(made.error);
+  const v = slateAt([{ at: 0, value: normalizeScoreboard(made.value, 0) }], Infinity)!;
+
+  it("have no score and stay out of the finals", () => {
+    const g = groupSlate(v, null);
+    expect(g.off.map((x) => [x.id, x.detail, x.score])).toEqual([["1", "Canceled", null], ["2", "Postponed", null]]);
+    expect(g.final.map((x) => x.id)).toEqual(["3"]);
+    expect(g.final[0]!.score).toEqual({ home: 0, away: 0 });
+  });
+
+  it("can still be the favorite's pinned game, once", () => {
+    const g = groupSlate(v, "BUF");
+    expect(g.pinned?.id).toBe("1");
+    expect(g.off.map((x) => x.id)).toEqual(["2"]);
+  });
+
+  it("open as a page with ESPN's word and no score, however recent and with any delay", () => {
+    const raw = parseSummary({ header: { id: "1", competitions: [{ ...event("1", "4", "2", "Canceled").competitions[0], date: "2026-11-15T18:00Z" }] } });
+    if (!raw.ok) throw new Error(raw.error);
+    const now = Date.parse("2026-11-15T19:00Z");
+    for (const cutoff of [Infinity, now - 60_000]) expect(viewAt(normalizeSummary(raw.value, now)!, cutoff)).toMatchObject({ off: "Canceled", status: "final", score: null, plays: [] });
   });
 });
 

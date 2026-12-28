@@ -69,6 +69,36 @@ describe("replay", () => {
     expect((await r.slate()).games[0]).toMatchObject({ state: "post", detail: "Final", score: { home: 40, away: 46 } });
   });
 
+  it.each(["401772718", "401772795", "401772921", "401873063"])("game %s ends too, though ESPN gave some plays no time", async (id) => {
+    const summary: unknown = JSON.parse(readFileSync(join(import.meta.dirname, `fixtures/summary-${id}.json`), "utf8"));
+    let real = 0;
+    const source = replaySource(summary, { speed: 1000, realNow: () => real });
+    real += (8 * 3600_000) / 1000;
+    const parsed = parseSummary(await source.summary(id));
+    if (!parsed.ok) throw new Error(parsed.error);
+    const g = normalizeSummary(parsed.value, source.now(), parsed.dropped)!;
+    expect(g.state).toBe("post");
+    expect(g.box).not.toBeNull();
+    expect(g.plays.length).toBe((summary as { drives: { previous: { plays: unknown[] }[] } }).drives.previous.reduce((n, d) => n + d.plays.length, 0));
+  });
+
+  it("shows a play without a time along with the play before it, not sooner", async () => {
+    const summary = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures/summary-401772921.json"), "utf8")) as { drives: { previous: { plays: EspnPlay[] }[] } };
+    const list = summary.drives.previous.flatMap((d) => d.plays);
+    const i = list.findIndex((p) => !p.wallclock);
+    expect(i).toBeGreaterThan(0);
+    const start = Math.min(...list.flatMap((p) => (p.wallclock ? [Date.parse(p.wallclock)] : [])));
+    const seenAt = async (at: number) => {
+      let real = 0;
+      const source = replaySource(summary, { speed: 1, from: 0, realNow: () => real });
+      real = at - start;
+      return JSON.stringify(await source.summary("401772921")).includes(`"${list[i]!.id}"`);
+    };
+    const before = Date.parse(list[i - 1]!.wallclock!);
+    expect(await seenAt(before - 1000)).toBe(false);
+    expect(await seenAt(before)).toBe(true);
+  });
+
   it("refuses another game and a game it cannot time", async () => {
     await expect(setup(20).source.summary("1")).rejects.toThrow(/Only the replayed game/);
     expect(() => replaySource({ nope: true }, { speed: 20 })).toThrow(/cannot be replayed/);

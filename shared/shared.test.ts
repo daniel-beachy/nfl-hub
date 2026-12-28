@@ -4,7 +4,7 @@ import { contrast, MIN_CONTRAST, readableColor } from "./colors.ts";
 import { AWARD_MARKETS, CONFERENCES, DIVISION_IDS, seasonForDate, SOURCE_IDS, TEAM_METRICS } from "./ids.ts";
 import { snapshotSchema, type Snapshot } from "./snapshot.ts";
 import {
-  TEAM_IDS, TEAMS, teamFromEspnAbbr, teamFromEspnId, teamFromKalshiCode, teamFromName, teamsInConference,
+  TEAM_IDS, TEAMS, teamFromEspnAbbr, teamFromEspnId, teamFromGamebook, teamFromKalshiCode, teamFromName, teamsInConference,
   teamsInDivision,
 } from "./teams.ts";
 
@@ -35,6 +35,7 @@ describe("team table", () => {
       expect(teamFromEspnId(Number(t.espnId))?.id).toBe(t.id);
       expect(teamFromEspnAbbr(t.espnAbbr)?.id).toBe(t.id);
       expect(teamFromKalshiCode(t.kalshiCode)?.id).toBe(t.id);
+      expect(teamFromGamebook(t.id)?.id).toBe(t.id);
       expect(teamFromName(t.kalshiName)?.id).toBe(t.id); // Kalshi yes_sub_title
       expect(teamFromName(t.name)?.id).toBe(t.id); // Polymarket, Bovada, ESPN displayName
       expect(teamFromName(t.nickname)?.id).toBe(t.id); // Polymarket win-total titles

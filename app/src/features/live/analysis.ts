@@ -4,6 +4,7 @@ import { matchable, matchOfficial, readRow, type OfficialGame, type OfficialPlay
 import type { TeamId } from "../../../../shared/teams.ts";
 import type { BoxPlayerGroup, LivePlay } from "../../lib/espn/game.ts";
 import type { DriveView, GameView } from "../../lib/espn/timeshift.ts";
+import { gainOn, giveaways } from "./ruling.ts";
 
 // Everything the game page shows beyond ESPN's own numbers, derived from a delayed view
 // (plan 9.3) and nothing else, so it can never be ahead of the viewer. Pure; tested in
@@ -26,7 +27,11 @@ export interface PlayRow {
   /** A pass or a rush: the plays efficiency is measured on. */
   counts: boolean;
   success: boolean | null;
+  /** Yards the offense gained as a box score credits them, penalties left out. Null on plays that are not a pass, a run or a kneel. */
+  gain: number | null;
   explosive: boolean;
+  /** The teams that lost the ball on it, once for each time. */
+  giveaways: TeamId[];
   /** Change in the home team's win probability on this play, 0 to 1 scale. */
   wpa: number | null;
   /** Seconds of game time elapsed at the snap. */
@@ -35,8 +40,10 @@ export interface PlayRow {
 
 export interface TeamSummary {
   team: TeamId;
+  /** Passes and runs: the plays EPA and success are measured on. */
   plays: number;
-  yards: number;
+  /** Plays and yards as a box score counts them, kneels included: ESPN's own when the viewer has a box score, else added up from the plays. */
+  total: { plays: number; yards: number };
   yardsPerPlay: number | null;
   epa: number | null;
   epaPerPlay: number | null;
@@ -112,38 +119,40 @@ const isTouchdown = (p: LivePlay, prev: LivePlay | undefined, offenseIsHome: boo
   return pts >= 6;
 };
 
-/**
- * A giveaway: ESPN's own flag, or a pass or run that ends with the other team holding the
- * ball without a score, short of fourth down (ESPN does not flag a fumble lost on a lateral).
- */
-function isTurnover(r: PlayRow, prev: LivePlay | undefined): boolean {
-  if (r.play.turnover) return true;
-  if (!r.counts || !r.offense || !r.play.end.team || r.play.end.team === r.offense || r.play.start.down === 4) return false;
-  const scored = r.play.homeScore !== (prev?.homeScore ?? 0) || r.play.awayScore !== (prev?.awayScore ?? 0);
-  return !scored;
+/** ESPN's own total plays and yards for a team, from the box score the viewer has. */
+function boxTotals(view: GameView, team: TeamId): { plays: number; yards: number } | null {
+  const stats = view.box.state === "ok" ? view.box.box.teams.find((t) => t.team === team)?.stats : undefined;
+  const read = (name: string) => {
+    const s = stats?.find((x) => x.name === name);
+    return s && /^-?\d+$/.test(s.value) ? Number(s.value) : null;
+  };
+  const plays = read("totalOffensivePlays");
+  const yards = read("totalYards");
+  return plays === null || yards === null ? null : { plays, yards };
 }
 
-function summarize(team: TeamId, rows: readonly PlayRow[], home: TeamId, hasEpa: boolean): TeamSummary {
+function summarize(team: TeamId, rows: readonly PlayRow[], view: GameView, hasEpa: boolean): TeamSummary {
   const own = rows.filter((r) => r.counts && r.offense === team);
   const withEpa = own.filter((r) => r.epa !== null);
-  const total = (rs: readonly PlayRow[]) => rs.reduce((s, r) => s + r.epa!, 0);
-  const per = (rs: readonly PlayRow[]) => (hasEpa && rs.length ? total(rs) / rs.length : null);
+  const sum = (rs: readonly PlayRow[]) => rs.reduce((s, r) => s + r.epa!, 0);
+  const per = (rs: readonly PlayRow[]) => (hasEpa && rs.length ? sum(rs) / rs.length : null);
   const passes = withEpa.filter((r) => r.kind === "pass");
   const rushes = withEpa.filter((r) => r.kind === "rush");
-  const yards = own.reduce((s, r) => s + (r.play.yards ?? 0), 0);
+  const credited = rows.filter((r) => r.gain !== null && r.offense === team);
+  const total = boxTotals(view, team) ?? { plays: credited.length, yards: credited.reduce((s, r) => s + r.gain!, 0) };
   const third = { att: 0, conv: 0 };
   rows.forEach((r, i) => {
-    if (!r.counts || r.offense !== team || r.play.start.down !== 3) return;
+    if (r.gain === null || r.offense !== team || r.play.start.down !== 3) return;
     third.att++;
     const prev = rows[i - 1]?.play;
-    if (isTouchdown(r.play, prev, team === home) || (r.play.end.team === team && r.play.end.down === 1)) third.conv++;
+    if (isTouchdown(r.play, prev, team === view.home) || (r.play.end.team === team && r.play.end.down === 1)) third.conv++;
   });
   return {
     team,
     plays: own.length,
-    yards,
-    yardsPerPlay: own.length ? yards / own.length : null,
-    epa: hasEpa ? total(withEpa) : null,
+    total,
+    yardsPerPlay: total.plays ? total.yards / total.plays : null,
+    epa: hasEpa ? sum(withEpa) : null,
     epaPerPlay: per(withEpa),
     successRate: hasEpa && withEpa.length ? withEpa.filter((r) => r.success).length / withEpa.length : null,
     dropbacks: own.filter((r) => r.kind === "pass").length,
@@ -152,7 +161,7 @@ function summarize(team: TeamId, rows: readonly PlayRow[], home: TeamId, hasEpa:
     rushEpa: per(rushes),
     thirdDowns: third,
     explosive: own.filter((r) => r.explosive).length,
-    turnovers: rows.filter((r, i) => r.offense === team && isTurnover(r, rows[i - 1]?.play)).length,
+    turnovers: rows.reduce((n, r) => n + r.giveaways.filter((t) => t === team).length, 0),
   };
 }
 
@@ -200,7 +209,7 @@ export function analyze(view: GameView, table: EpTable | null, official: Officia
     const homeWp = wpSource === "nflverse" ? (o?.homeWp ?? null) : play.homeWp;
     const wpa = homeWp !== null && prevWp !== null ? homeWp - prevWp : null;
     if (homeWp !== null) prevWp = homeWp;
-    const yards = play.yards ?? 0;
+    const gain = counts || kind === "kneel" ? gainOn(play) : null;
     const officialEpa = o && o.epa !== null && kind !== "none" ? o.epa : null;
     const epa = officialEpa ?? e?.epa ?? null;
     return {
@@ -212,7 +221,9 @@ export function analyze(view: GameView, table: EpTable | null, official: Officia
       homeWp,
       counts,
       success: officialEpa !== null ? (counts ? officialEpa > 0 : null) : (e?.success ?? null),
-      explosive: (kind === "pass" && yards >= EXPLOSIVE.pass) || (kind === "rush" && yards >= EXPLOSIVE.rush),
+      gain,
+      explosive: (kind === "pass" && (gain ?? 0) >= EXPLOSIVE.pass) || (kind === "rush" && (gain ?? 0) >= EXPLOSIVE.rush),
+      giveaways: giveaways(play, view.home, view.away),
       wpa,
       elapsed: elapsedAt(play.period, play.clock, ot),
     };
@@ -226,7 +237,7 @@ export function analyze(view: GameView, table: EpTable | null, official: Officia
     epaSource: use ? "official" : "estimated",
     wpSource,
     official: use ? { matchable: canMatch, matched, counted: countedRows.length, countedOfficial: countedRows.filter((r) => r.official?.epa != null).length } : null,
-    teams: { home: summarize(view.home, rows, view.home, hasEpa), away: summarize(view.away, rows, view.home, hasEpa) },
+    teams: { home: summarize(view.home, rows, view, hasEpa), away: summarize(view.away, rows, view, hasEpa) },
     drives: view.drives.map((d) => driveRow(d, view.home)),
     swings: rows
       .filter((r) => r.wpa !== null && Math.abs(r.wpa) >= 0.005)
