@@ -46,6 +46,7 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-28 00:47 UTC | done | L5 | With more than six lines the five leaders and the favorite are in color with their names at the line ends, the rest grey; the race and award charts give players separate colors, teammates too. On phones the span and resolution are one button that opens over the chart, and the team chips one row that scrolls. Every source, zoom and isolate test passes; on phones that test now opens the button first. Looked at 1440, 1024 and 375 px, dark and light. Not tried on a real phone, Safari or Firefox. Subagents: none
 2026-12-28 00:47 UTC | lock | S1
 2026-12-28 00:50 UTC | done | S1 | A delay over a minute reads as m:ss everywhere, and the slate's note comes after the games. Looked at 1440, 1024 and 375 px on this week's real slate. Also confirmed on the published 2025 data: B10 lowered 199 players' target shares, raised none and changed no other number; no placeholder name is left in the 2026 award files. S2 and S3 need a run that wrote none of L1 to L5. Not tried on a real phone, Safari or Firefox. Subagents: none
+2026-12-28 01:06 UTC | lock | S2
 
 ## For the owner
 
