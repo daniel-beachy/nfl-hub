@@ -52,7 +52,8 @@ test("a 2025 game found by season and week shows nflverse's official EPA and say
   await picker.getByLabel("Week").selectOption("1");
   await expect(page).toHaveURL(/season=2025&week=1/);
   await expect(page.getByRole("heading", { name: "2025 · Week 1" })).toBeVisible();
-  expect(seen.scoreboards).toContain("?dates=2025&seasontype=2&week=1");
+  // The heading changes a moment before the request goes out.
+  await expect.poll(() => seen.scoreboards).toContain("?dates=2025&seasontype=2&week=1");
   const tile = page.locator('[data-group="final"] [data-game="401772718"]');
   await expect(page.locator('[data-group="final"] [data-game]')).toHaveCount(16);
   await expect(tile.locator('[data-winner="true"]')).toContainText("ARI");

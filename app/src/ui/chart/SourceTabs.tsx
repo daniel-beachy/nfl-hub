@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import type { SeriesSourceId } from "../../../../shared/ids.ts";
 import { shortDate, SOURCE_INFO } from "./model.ts";
 import css from "./SourceTabs.module.css";
@@ -28,15 +28,26 @@ export function SourceTabs({ tabs, value, onChange, label }: { tabs: readonly So
   }, [value]);
   const current = tabs.find((t) => t.id === value);
   const info = SOURCE_INFO[value];
+  // One stop for the Tab key; the arrows, Home and End move between the tabs, as in any tab list.
+  const onKey = (e: KeyboardEvent) => {
+    const i = tabs.findIndex((t) => t.id === value);
+    const to = { ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1 }[e.key];
+    const next = to === undefined ? undefined : tabs[to];
+    if (!next) return;
+    e.preventDefault();
+    onChange(next.id);
+    row.current?.querySelector<HTMLElement>(`[data-source="${next.id}"]`)?.focus();
+  };
   return (
     <div className={css.wrap}>
-      <div ref={row} className={css.tabs} role="tablist" aria-label={`Source for ${label}`}>
+      <div ref={row} className={css.tabs} role="tablist" aria-label={`Source for ${label}`} onKeyDown={onKey}>
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             role="tab"
             aria-selected={t.id === value}
+            tabIndex={t.id === value ? 0 : -1}
             className={css.tab}
             data-source={t.id}
             title={t.staleSince ? `Stale since ${shortDate(t.staleSince)}` : undefined}

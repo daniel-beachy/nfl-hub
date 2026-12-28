@@ -61,7 +61,9 @@ function ConferenceTable({ conference, point, standings }: { conference: Confere
               <tbody key={d}>
                 <tr className={css.division}>
                   <th colSpan={COLUMNS.length + (standings ? 3 : 1)} scope="colgroup">
-                    {conference} {d}
+                    <span className={css.divisionName}>
+                      {conference} {d}
+                    </span>
                   </th>
                 </tr>
                 {teams.map((t) => {
@@ -117,14 +119,16 @@ export function Standings({ season }: { season: number }) {
   if (model.state !== "ok") return <Notice tone="bad" title="The hub model's forecast could not be loaded">{model.state === "missing" ? `Nothing has been published for ${season} yet.` : model.message}</Notice>;
   const point = model.data.points.at(-1)!;
   const standings = model.data.standings ?? null;
+  const over = Object.values(point.teams).some((t) => t.superBowl === 1);
+  const when = point.phase === "preseason" ? "before the season" : over ? "after the Super Bowl" : point.weekComplete ? `after week ${point.week}` : `with week ${point.week} under way`;
   return (
     <>
       <p className={css.note}>
         {standings
-          ? `Records and seeds as of ${shortDate(standings.date)}, as if the season ended today (seeds 5 to 7 are wild cards). Odds from the Hub Model ${point.phase === "preseason" ? "before the season" : `after week ${point.week}`}.`
-          : `Hub Model as of ${shortDate(point.date)} (${point.phase === "preseason" ? "preseason" : `after week ${point.week}`}). Each division is ordered by the chance to win it, then by playoff chance and wins.`}
+          ? `${over ? "Final regular-season records and seeds" : `Records and seeds as of ${shortDate(standings.date)}, as if the season ended today`} (seeds 5 to 7 are wild cards). Odds from the Hub Model ${when}: the wins it projects, and the chance to make the playoffs, win the division, get the conference's 1 seed and win the Super Bowl.`
+          : `Hub Model as of ${shortDate(point.date)}, ${when}. Each division is ordered by the chance to win it, then by playoff chance and wins.`}
       </p>
-      <Grid min={30}>
+      <Grid min={34}>
         {CONFERENCES.map((c) => (
           <ConferenceTable key={c} conference={c} point={point} standings={standings} />
         ))}

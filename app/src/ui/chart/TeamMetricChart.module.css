@@ -27,11 +27,19 @@
   background: var(--surface-3);
   color: var(--text);
 }
+.asOf {
+  margin-top: var(--space-3);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
 .legend {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem;
   margin-top: var(--space-3);
+}
+.asOf + .legend {
+  margin-top: var(--space-2);
 }
 .chip {
   height: 1.75rem;
@@ -63,6 +71,15 @@
 }
 .chipValue {
   color: var(--text-muted);
+  font-weight: 500;
+}
+/* No longer quoted: its last number, and of when. */
+.chip[data-old="true"] {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+.chipDate {
+  color: var(--text-faint);
   font-weight: 500;
 }
 .open {

@@ -273,6 +273,8 @@ Built in M1-6 (`app/src/ui/chart/`). How the pieces fit, for M1-7 and later char
 - A weekly chart shows a source only if it has a value at a week point, so a source captured for a few days (Kalshi at the time of writing) appears under Daily first. That follows from the rule, and is worth a second look if Dan finds it confusing.
 - Award charts need the same pattern over `awards[market][source].candidates`; that component is not built (M1-7).
 
+**What the buttons under a chart say (2026-12-28, S4):** always the chosen source's newest numbers, from the daily file, with their day above them, also when the chart ends at the last finished week. A number the source no longer quotes comes last, dashed, with its own date. Equal numbers are ordered by the last day they differed. With no choice remembered, a chart opens on the first source that is not stale. The five lines in color are the first five buttons. Comparing sources colors and names all of them.
+
 **Readable with many lines (2026-12-28, L5):** a chart with more than six lines draws only the five leaders and the favorite in color, with their names at the line ends; the rest are grey (`followed` in `chart/model.ts`, which the chips use too). Isolating works as before. Players on one chart never share a color, also teammates (`playerColors`). On a phone the span and resolution are one button that opens over the chart (`ChartControls.tsx`), and the chips are one row that scrolls; the source tabs stay in view.
 
 ### 8.3 Hub forecast model [F]

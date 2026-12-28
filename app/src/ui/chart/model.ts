@@ -46,9 +46,13 @@ export function sourcesWithData(bySource: Partial<Record<SeriesSourceId, readonl
   return SOURCE_ORDER.filter((id) => bySource[id]?.some((values) => hasData(values, i0, i1)));
 }
 
-/** The remembered source if it has a tab, else the first tab. Null only when there are no tabs. */
-export function chooseSource(available: readonly SeriesSourceId[], remembered: string | undefined): SeriesSourceId | null {
-  return available.find((id) => id === remembered) ?? available[0] ?? null;
+/**
+ * The remembered source if it has a tab, else the first tab that is not `stale`, else the first.
+ * Null only when there are no tabs. A chart nobody has chosen a source for must not open on
+ * numbers from a month ago beside a source that has today's.
+ */
+export function chooseSource(available: readonly SeriesSourceId[], remembered: string | undefined, stale: (id: SeriesSourceId) => boolean = () => false): SeriesSourceId | null {
+  return available.find((id) => id === remembered) ?? available.find((id) => !stale(id)) ?? available[0] ?? null;
 }
 
 /** First and last axis index inside [from, to] (ISO dates, either may be null for open). Null when none. */
@@ -115,15 +119,28 @@ export function lastValue(values: Values, i0: number, i1: number): Point | null 
 /**
  * Lines in the order of the source's board on its newest date in the range, then those no longer
  * on it, by their last value: a price from months ago does not outrank today's. Lines without a
- * value in the range are left out.
+ * value in the range are left out. Equal lines are ordered by the last day they differed, so once
+ * a season is over the beaten finalist comes second, not the first team of the alphabet.
+ * `current` is false for a line that is no longer on the board.
  */
-export function rankByLatest<T extends { values: Values }>(rows: readonly T[], i0: number, i1: number): { row: T; last: Point }[] {
+export function rankByLatest<T extends { values: Values }>(rows: readonly T[], i0: number, i1: number): { row: T; last: Point; current: boolean }[] {
   const ranked = rows.flatMap((row) => {
     const last = lastValue(row.values, i0, i1);
     return last ? [{ row, last }] : [];
   });
   const newest = Math.max(...ranked.map((r) => r.last[0]));
-  return ranked.sort((a, b) => Number(b.last[0] === newest) - Number(a.last[0] === newest) || b.last[1] - a.last[1]);
+  return ranked
+    .map((r) => ({ ...r, current: r.last[0] === newest }))
+    .sort((a, b) => Number(b.current) - Number(a.current) || b.last[1] - a.last[1] || lastDifference(a.row.values, b.row.values, i0, i1));
+}
+
+/** Above zero when b was higher than a on the last day the two differ. */
+function lastDifference(a: Values, b: Values, i0: number, i1: number): number {
+  for (let i = i1; i >= Math.max(0, i0); i--) {
+    const d = (b[i] ?? -1) - (a[i] ?? -1);
+    if (d !== 0) return d;
+  }
+  return 0;
 }
 
 /** Up to this many lines are all drawn in color; with more, only the leaders are. */

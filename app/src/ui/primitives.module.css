@@ -123,6 +123,12 @@
   font-weight: 600;
   white-space: nowrap;
 }
+/* The smallest phones: four choices still fit. */
+@media (max-width: 21rem) {
+  .segmented button {
+    padding: 0 0.6rem;
+  }
+}
 /* Touch screens: full-size targets (QA 2026-12-14). */
 @media (pointer: coarse) {
   .segmented button {
