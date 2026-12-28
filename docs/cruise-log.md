@@ -32,6 +32,11 @@ Newest last. One line per event: `YYYY-MM-DD HH:MM UTC | lock, done or blocked |
 2026-12-28 00:20 UTC | done | B5 | Cancelled and postponed games keep ESPN's word, have no score and stand under "Not played". Seen on the real Buffalo at Cincinnati game of 2022 at 1440 and 375 px.
 2026-12-28 00:20 UTC | done | B7 | A play without a time takes that of the play before it, so all four fixture games end in a replay. Also: the Outlook browser test counted lines before they were drawn and failed once; it now waits for them. Not tried on a real phone, Safari or Firefox. Subagents: none
 2026-12-28 00:20 UTC | lock | B6
+2026-12-28 00:25 UTC | done | B6 | `current.games` lists playoff games once nflverse has them on the schedule, with odds from the latest ratings; no point changes. Tested on the real 2023 playoffs; the slate gets its pregame bar when the first wild card game is scheduled, which can't be seen before then.
+2026-12-28 00:25 UTC | done | B8 | Unnamed Polymarket slots are dropped when the season file is compiled, and candidates are ranked by the source's own newest board, on the page too. The published file changes with the next workflow run.
+2026-12-28 00:25 UTC | done | B9 | A candidate the shown source does not list is not isolated there, and still is on the way back (e2e/awards.spec.ts).
+2026-12-28 00:25 UTC | done | B10 | Target, air yards and carry shares count every game he played, also one with snaps and no statistic; season and team files alike. The published files change with the next workflow run; not yet compared there. Subagents: none
+2026-12-28 00:25 UTC | lock | L1
 
 ## For the owner
 
