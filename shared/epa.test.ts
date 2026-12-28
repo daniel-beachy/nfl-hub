@@ -64,6 +64,11 @@ describe("EPA special cases", () => {
     expect(est(play("Field Goal Good", spot("AWAY", 4, 7, 34), spot("AWAY", null, null, null), [0, 3], late))).toBeCloseTo(2.8 - EP(4, 7, 34, 90));
     expect(est(play("Sack", spot("HOME", 2, 10, 98), spot("HOME", null, null, null), [0, 2]))).toBeCloseTo(-3.5 - EP(2, 10, 98));
   });
+  it("a blocked try run back for two does not turn the touchdown into the other team's", () => {
+    const td = play("Passing Touchdown", spot("AWAY", 2, 5, 5), spot("AWAY", null, null, null), [2, 6]);
+    expect(one(td).epa).toBeCloseTo(7 - EP(2, 5, 5));
+    expect(one(play("Rushing Touchdown", spot("HOME", 2, 5, 5), spot("HOME", null, null, null), [6, 2])).epa).toBeCloseTo(7 - EP(2, 5, 5));
+  });
   it("change of possession is minus the other team's EP", () => {
     expect(one(play("Punt", spot("HOME", 4, 7, 62), spot("AWAY", 1, 10, 74))).epa).toBeCloseTo(-EP(1, 10, 74) - EP(4, 7, 62));
     expect(one(play("Pass Interception Return", spot("HOME", 4, 2, 40), spot("AWAY", 1, 10, 90))).epa).toBeCloseTo(-EP(1, 10, 90) - EP(4, 2, 40));

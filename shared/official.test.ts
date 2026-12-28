@@ -34,6 +34,15 @@ describe("matchOfficial", () => {
     expect(matchOfficial(plays, rows)).toEqual([1]);
   });
 
+  it("pairs a touchdown with its own row, not with a penalty on the try at the same clock", () => {
+    // PHI at DAL, 401873080: the touchdown reads "0.0" when it takes the penalty's row.
+    const td = { ...play(4, "2:10", "Passing Touchdown", "PHI", 2, 24), text: "J.Milton pass deep right to M.Lemon for 24 yards, TOUCHDOWN." };
+    const rows = [row(4, "2:17", "PHI", 2, 24, 2.708), row(4, "2:10", "PHI", null, 2, 0)];
+    expect(matchOfficial([td], rows)).toEqual([0]);
+    const penalty = { ...play(4, "2:10", "Penalty", "PHI", null, 2), text: "PENALTY on DAL-C.Beebe, False Start, 5 yards - No Play." };
+    expect(matchOfficial([td, penalty], rows)).toEqual([0, 1]);
+  });
+
   it("reads a row and refuses a broken file", () => {
     expect(readRow([2, "9:28", "KC", 3, 47, -0.5, 0.61, "P.Mahomes", null, "T.Kelce"])).toMatchObject({ period: 2, clock: "9:28", offense: "KC", down: 3, epa: -0.5, receiver: "T.Kelce" });
     const ok = { schemaVersion: 1, season: 2025, week: 1, gameId: "2025_01_ARI_NO", espnId: "401772718", home: "NO", away: "ARI", pbpUpdatedAt: "x", plays: [[1, "14:56", "ARI", 1, 78, -0.2, 0.58, null, "J.Conner", null]] };

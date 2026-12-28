@@ -1,3 +1,4 @@
+import { withoutTry } from "../../../../shared/epa.ts";
 import type { LiveBox, LiveDrive, LiveGame, LivePlay, LiveSlate, SlateGame, Spot } from "./game.ts";
 
 // The spoiler delay (plan 9.3). Everything a Live page draws comes from `viewAt` or
@@ -15,6 +16,9 @@ export const MAX_DELAY_SECONDS = 600;
 const ADMIN_PLAY = /timeout|end period|end of (half|game|quarter)|two-minute|coin toss/i;
 /** No NFL game is still being played this long after kickoff. */
 const SURELY_OVER_MS = 6 * 3600_000;
+
+/** ESPN adds the try to the touchdown's own row; it is held back until the next play, or this long. */
+export const TRY_MS = 90_000;
 
 export interface Stamped<T> {
   at: number;
@@ -74,9 +78,29 @@ export interface GameView {
   dropped: number;
 }
 
+/**
+ * The touchdown itself, as the viewer has just seen it: 6 points, and nothing about the try
+ * ESPN folds into the same row (its text, its points, the win probability after it).
+ */
+export function beforeTry(p: LivePlay, prev: LivePlay | undefined): LivePlay {
+  const [home, away] = [prev?.homeScore ?? 0, prev?.awayScore ?? 0];
+  const homeScored = p.homeScore - home > p.awayScore - away;
+  const text = withoutTry(p.text)
+    .replace(/(\bTOUCHDOWN\b(?:\s*\[[^\]]*\])?[^.]*\.)[\s\S]*$/, (all, td: string) => (/extra point/i.test(all) ? td : all))
+    .replace(/\s*\S+ extra point\b[\s\S]*$/i, "")
+    .replace(/\s*\([^()]*(?:\bkick\b|\bPAT\b|conversion)[^()]*\)\s*$/i, "")
+    .trim();
+  return { ...p, text, homeScore: homeScored ? Math.min(home + 6, p.homeScore) : home, awayScore: homeScored ? away : Math.min(away + 6, p.awayScore), homeWp: null };
+}
+
 export function viewAt(game: LiveGame, cutoff: number, boxHistory: Stamped<LiveBox | null>[] = []): GameView {
-  const plays = game.plays.filter((p) => p.at <= cutoff);
-  const all = plays.length === game.plays.length;
+  // Long over: every play has been on TV, whatever times ESPN gave them.
+  const over = game.state === "post" && cutoff >= game.kickoff + SURELY_OVER_MS;
+  const plays = over ? [...game.plays] : game.plays.filter((p) => p.at <= cutoff);
+  const newest = plays.at(-1);
+  const trying = !over && cutoff !== Infinity && newest?.scoringType === "touchdown" && cutoff < newest.at + TRY_MS;
+  if (trying) plays[plays.length - 1] = beforeTry(newest, plays.at(-2));
+  const all = plays.length === game.plays.length && !trying;
   const last = plays.at(-1);
   const base = { id: game.id, home: game.home, away: game.away, kickoff: game.kickoff, neutral: game.neutral, dropped: game.dropped, off: game.plays.length ? null : game.off };
 
@@ -108,7 +132,10 @@ export function viewAt(game: LiveGame, cutoff: number, boxHistory: Stamped<LiveB
     if (own.length) drives.push({ ...d, plays: own, over: true });
   }
   const open = drives.at(-1);
-  if (open && !final) Object.assign(open, { over: false, result: null, description: null, isScore: false });
+  const lastReal = plays.findLast((p) => !ADMIN_PLAY.test(p.type));
+  // A drive ends with its score, not with the kickoff after it.
+  const scored = lastReal?.scoring === true && open?.plays.includes(lastReal);
+  if (open && !final && !scored) Object.assign(open, { over: false, result: null, description: null, isScore: false });
 
   let box: BoxView;
   if (final || cutoff === Infinity) box = game.box ? { state: "ok", box: game.box } : { state: "none" };
@@ -128,7 +155,8 @@ export function viewAt(game: LiveGame, cutoff: number, boxHistory: Stamped<LiveB
     period: last.period,
     clock: last.clock,
     // Timeouts and period markers carry junk states (down -1, 0 yards to go): the situation is the last real play's.
-    situation: final ? null : (plays.findLast((p) => !ADMIN_PLAY.test(p.type))?.end ?? null),
+    // After a score nobody has the ball until the kickoff.
+    situation: final || scored ? null : (lastReal?.end ?? null),
     plays,
     drives,
     box,

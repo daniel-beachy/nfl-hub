@@ -1,6 +1,6 @@
 import { withoutTry } from "../../../../shared/epa.ts";
 import { teamFromGamebook, type TeamId } from "../../../../shared/teams.ts";
-import type { LivePlay } from "../../lib/espn/game.ts";
+import { yardsToEndzone, type LivePlay } from "../../lib/espn/game.ts";
 
 // What a play came to, read from the league's own description, which ESPN passes on.
 // ESPN's structured fields answer a different question: `statYardage` is the net change
@@ -45,15 +45,6 @@ export function giveaways(play: Pick<LivePlay, "text" | "type" | "turnover"> & {
   // Some scores come in a short form ("Jaquan Brisker 57 Yd Interception Return"): there ESPN's flag is all there is.
   if (!out.length && play.turnover && offense && /interception|fumble/i.test(play.type)) return [offense];
   return out;
-}
-
-/** A spot in the description ("NO 29", "50") as yards from the offense's target end zone. */
-function yardsToEndzone(spot: string, offense: TeamId): number | null {
-  const m = /^(?:([A-Z]{2,3}) )?(-?\d+)$/.exec(spot);
-  if (!m) return null;
-  if (!m[1]) return m[2] === "50" ? 50 : null;
-  const side = teamFromGamebook(m[1])?.id;
-  return side ? (side === offense ? 100 - Number(m[2]) : Number(m[2])) : null;
 }
 
 /**

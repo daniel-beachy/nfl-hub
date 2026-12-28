@@ -96,9 +96,13 @@ export const CLOCK_SLACK = 30;
 /** ESPN plays that can have an nflverse row: snaps, penalties and kickoffs, not tries, timeouts or period markers. */
 export const matchable = (p: Pick<EpaPlay, "type" | "text">) => classify(p) !== "none" || /kickoff/i.test(p.type);
 
+const SNAP: ReadonlySet<string> = new Set(["pass", "rush", "kick", "kneel"]);
+
 /** How well an ESPN play fits a row, or null when it cannot be the same play. */
 function fit(p: EpaPlay, o: OfficialPlay): number | null {
   if (p.period !== o.period || p.start.team !== o.offense) return null;
+  // A row with no down is a kickoff or a penalty on the try: never a snap, so never the touchdown before it.
+  if (o.down === null && SNAP.has(classify(p))) return null;
   const gap = Math.abs(seconds(p.clock) - seconds(o.clock));
   if (gap > CLOCK_SLACK) return null;
   // Matching at all is worth far more than any detail, so the most plays get paired.
