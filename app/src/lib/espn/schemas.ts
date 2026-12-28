@@ -102,6 +102,7 @@ const summaryFrame = z.object({
     id: z.string(),
     season: z.object({ year: z.number(), type: z.number().optional() }).optional(),
     week: z.number().optional(),
+    timeValid: z.boolean().optional().catch(undefined),
     competitions: z
       .array(
         z.object({
@@ -189,6 +190,7 @@ const event = z.object({
   competitions: z
     .array(
       z.object({
+        timeValid: z.boolean().optional().catch(undefined),
         neutralSite: z.boolean().optional().catch(undefined),
         competitors: z.array(competitor).length(2),
         status: z.object({

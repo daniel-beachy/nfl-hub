@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { serveFixtures } from "./data.ts";
+import { justScored, scoreAt, type FixturePlay } from "./truth.ts";
 
 // M2-5 (slate) and M2-6 (game page), checked by replaying the fixture game (SF 46 at
 // DAL 40) through the real client, with the real EP table and model file served as on
@@ -9,13 +10,6 @@ import { serveFixtures } from "./data.ts";
 // page, nor the tab title, is newer than the delay.
 
 const body = readFileSync(join(import.meta.dirname, "../app/src/lib/espn/fixtures/summary-401873063.json"), "utf8");
-interface FixturePlay {
-  id: string;
-  wallclock: string;
-  homeScore: number;
-  awayScore: number;
-  text?: string;
-}
 const plays = (JSON.parse(body) as { drives: { previous: { plays: FixturePlay[] }[] } }).drives.previous.flatMap((d) => d.plays);
 const at = (p: FixturePlay) => Date.parse(p.wallclock);
 // Texts that occur once in the game, long enough not to appear inside anything else.
@@ -118,11 +112,12 @@ test.describe("game page (M2-6)", () => {
       const visible = plays.filter((p) => at(p) <= now.cutoff);
       const truth = visible.at(-1)!;
       expect(now.last).toBe(truth.id);
-      expect(now.score).toBe(`${truth.awayScore}–${truth.homeScore}`);
-      expect(now.title).toContain(`SF ${truth.awayScore}–${truth.homeScore} DAL`);
+      expect(now.score).toBe(scoreAt(plays, now.cutoff));
+      expect(now.title).toContain(`SF ${scoreAt(plays, now.cutoff)} DAL`);
       expect(now.points).toBeLessThanOrEqual(visible.length);
-      // The newest drive is still going for this viewer: no result shown for it.
-      await expect(page.locator("[data-drive]").first()).toHaveAttribute("data-over", "false");
+      // The newest drive is still going for this viewer: no result shown for it, unless he has just seen it score.
+      const drive = await page.evaluate(() => ({ cutoff: Number(document.querySelector<HTMLElement>('[data-testid="score"]')!.dataset.cutoff), over: document.querySelector<HTMLElement>("[data-drive]")!.dataset.over }));
+      expect(drive.over).toBe(String(justScored(plays, drive.cutoff)));
       // Its plays, opened, are checked for spoilers with the rest.
       const newest = page.locator("[data-drive]").first().getByRole("button");
       if ((await newest.getAttribute("aria-expanded")) === "false") await newest.click();

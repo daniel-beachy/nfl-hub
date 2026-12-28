@@ -122,7 +122,8 @@ export function estimateEpa(plays: readonly EpaPlay[], home: string, table: EpTa
     let after: number | null;
     if (homePoints > 0 || awayPoints > 0) {
       const points = Math.max(homePoints, awayPoints);
-      const byOffense = (homePoints > 0) === (offense === home);
+      // Both can score on one play (a touchdown whose blocked try is run back for two): it is the bigger one's.
+      const byOffense = homePoints > awayPoints === (offense === home);
       const values = scoreValues(table);
       const late = seconds <= LATE_HALF_SECONDS ? 1 : 0;
       // 6, 7 or 8 is a touchdown with its try; 3 a field goal; 2 a safety. Worth to the team that scored:

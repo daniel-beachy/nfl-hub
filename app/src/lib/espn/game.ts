@@ -1,4 +1,4 @@
-import { teamFromEspnId, type TeamId } from "../../../../shared/teams.ts";
+import { teamFromEspnId, teamFromGamebook, type TeamId } from "../../../../shared/teams.ts";
 import type { EspnBoxscore, EspnDrive, EspnEvent, EspnPlay, EspnScoreboard, EspnSummary } from "./schemas.ts";
 
 // ESPN's shapes turned into ours: canonical team ids, times as epoch milliseconds, plays
@@ -87,6 +87,8 @@ export interface LiveGame {
   /** When this copy was fetched, on the feed's clock. */
   fetchedAt: number;
   kickoff: number;
+  /** False while the league has not set a time: `kickoff` is then midnight on a day that can still change. */
+  timeSet: boolean;
   season: number | null;
   /** Neither team's own stadium: no home advantage in the pregame odds. */
   neutral: boolean;
@@ -113,14 +115,27 @@ export function notPlayed(detail: string | null | undefined): string | null {
   return detail && /^(cancell?ed|postponed)\b/i.test(detail) ? detail : null;
 }
 
+/** A spot as the league writes it ("NO 29", "50") in yards from the offense's target end zone, or null when it can't be read. */
+export function yardsToEndzone(spot: string, offense: TeamId): number | null {
+  const m = /^(?:([A-Z]{2,3}) )?(-?\d+)$/.exec(spot);
+  if (!m) return null;
+  if (!m[1]) return m[2] === "50" ? 50 : null;
+  const side = teamFromGamebook(m[1])?.id;
+  return side ? (side === offense ? 100 - Number(m[2]) : Number(m[2])) : null;
+}
+
 function toSpot(raw: EspnPlay["start"]): Spot {
   const positive = (n: number | undefined) => (n !== undefined && n > 0 ? n : null);
+  const team = (raw?.team && teamFromEspnId(raw.team.id)?.id) ?? null;
+  // Nearly half of ESPN's punts count from the wrong goal line (1 for "TB 1" when TB has the ball there); the spot in words is right.
+  const inWords = team && raw?.possessionText ? yardsToEndzone(raw.possessionText, team) : null;
+  const yards = raw?.yardsToEndzone ?? null;
   return {
     down: positive(raw?.down),
     distance: raw?.distance ?? null,
     yardLine: raw?.yardLine ?? null,
-    yardsToEndzone: raw?.yardsToEndzone ?? null,
-    team: (raw?.team && teamFromEspnId(raw.team.id)?.id) ?? null,
+    yardsToEndzone: inWords !== null && yards !== null && inWords !== yards && inWords === 100 - yards ? inWords : yards,
+    team,
     text: raw?.shortDownDistanceText ?? null,
     possessionText: raw?.possessionText ?? null,
   };
@@ -167,6 +182,72 @@ function sides(competitors: { homeAway: "home" | "away"; team: { id: string }; s
   const a = Number(away.score);
   const score = home.score !== undefined && away.score !== undefined && Number.isFinite(h) && Number.isFinite(a) ? { home: h, away: a } : null;
   return { home: homeTeam, away: awayTeam, score };
+}
+
+interface ScoreRow {
+  homeScore: number;
+  awayScore: number;
+  scoringPlay?: boolean;
+}
+
+/**
+ * The score after each play, with ESPN's slips ironed out: a timeout, a two-minute warning
+ * or a penalty row can carry an older score or 0 to 0 (47 of 238 games in 2026). A lower
+ * score is a slip when it comes back by itself. It is real when it stays, or when the
+ * points are scored again (a touchdown taken back). At the end of the list, where nothing
+ * comes after it yet, the header's score decides.
+ */
+export function settledScores(rows: readonly ScoreRow[], header: { home: number; away: number } | null): { home: number; away: number }[] {
+  const out: { home: number; away: number }[] = [];
+  let held = { home: 0, away: 0 };
+  rows.forEach((row, i) => {
+    const own = { home: row.homeScore, away: row.awayScore };
+    if (own.home < held.home || own.away < held.away) {
+      const j = rows.findIndex((r, k) => k > i && r.homeScore >= held.home && r.awayScore >= held.away);
+      let slip: boolean;
+      if (j === -1) slip = i >= rows.length - 3 && (header === null || (header.home >= held.home && header.away >= held.away));
+      else {
+        const home = rows[j]!.homeScore - rows[j - 1]!.homeScore;
+        const away = rows[j]!.awayScore - rows[j - 1]!.awayScore;
+        slip = !(rows[j]!.scoringPlay && (home === 0) !== (away === 0) && home + away <= 8);
+      }
+      if (slip) own.home = Math.max(own.home, held.home);
+      if (slip) own.away = Math.max(own.away, held.away);
+    }
+    held = own;
+    out.push(own);
+  });
+  return out;
+}
+
+/** A play cannot have happened this long after we asked: a wrong stamp, not a slow device clock. */
+const FUTURE_MS = 10 * 60_000;
+
+/**
+ * Drops the times that do not fit the order of the plays, so one play stamped a day late
+ * does not hold back every play after it. The longest run of times that never goes back is
+ * believed; the others become null, like a play ESPN gave no time.
+ */
+export function believableTimes(times: readonly (number | null)[], askedAt = Infinity): (number | null)[] {
+  const ends: number[] = [];
+  const before: number[] = [];
+  times.forEach((t, i) => {
+    before[i] = -1;
+    if (t === null || t > askedAt + FUTURE_MS) return;
+    // The first run whose last time is later than this one's (binary search).
+    let lo = 0;
+    let hi = ends.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (times[ends[mid]!]! <= t) lo = mid + 1;
+      else hi = mid;
+    }
+    before[i] = lo > 0 ? ends[lo - 1]! : -1;
+    ends[lo] = i;
+  });
+  const out: (number | null)[] = times.map(() => null);
+  for (let i = ends.at(-1) ?? -1; i !== -1; i = before[i]!) out[i] = times[i]!;
+  return out;
 }
 
 /**
@@ -222,15 +303,22 @@ export function normalizeSummary(raw: EspnSummary, fetchedAt: number, dropped = 
     }
   }
 
-  // Release times. Backwards: a play with no wallclock happened before the next one that
-  // has one. Trailing ones use the time we first saw them. Then forwards: never earlier
+  const scores = settledScores(plays.map((p) => ({ homeScore: p.homeScore, awayScore: p.awayScore, scoringPlay: p.scoring })), teams.score);
+  plays.forEach((p, i) => Object.assign(p, { homeScore: scores[i]!.home, awayScore: scores[i]!.away }));
+
+  // Release times. Backwards: a play with no (believable) wallclock happened before the next
+  // one that has one. Trailing ones use the time we first saw them. Then forwards: never earlier
   // than the play before.
+  const times = believableTimes(plays.map((p) => p.wallclock), fetchedAt);
   let next: number | null = null;
   for (let i = plays.length - 1; i >= 0; i--) {
     const p = plays[i]!;
-    if (p.wallclock !== null) next = p.wallclock;
-    else if (next === null && !firstSeen.has(p.id)) firstSeen.set(p.id, fetchedAt);
-    p.at = p.wallclock ?? next ?? firstSeen.get(p.id) ?? fetchedAt;
+    const own = times[i]!;
+    if (own !== null) next = own;
+    // The last play of a list stamped before the one ahead of it ("END GAME", now and then): the floor below puts it there.
+    const early = own === null && next === null && p.wallclock !== null && p.wallclock <= fetchedAt + FUTURE_MS ? p.wallclock : null;
+    if (own === null && next === null && early === null && !firstSeen.has(p.id)) firstSeen.set(p.id, fetchedAt);
+    p.at = own ?? next ?? early ?? firstSeen.get(p.id) ?? fetchedAt;
   }
   let floor = -Infinity;
   for (const p of plays) floor = p.at = Math.max(p.at, floor);
@@ -239,6 +327,7 @@ export function normalizeSummary(raw: EspnSummary, fetchedAt: number, dropped = 
     id: raw.header.id,
     fetchedAt,
     kickoff,
+    timeSet: raw.header.timeValid ?? true,
     season: raw.header.season?.year ?? null,
     neutral: comp.neutralSite ?? false,
     state: comp.status.type.state,
@@ -256,6 +345,8 @@ export function normalizeSummary(raw: EspnSummary, fetchedAt: number, dropped = 
 export interface SlateGame {
   id: string;
   kickoff: number;
+  /** False while the league has not set a time. */
+  timeSet?: boolean;
   neutral?: boolean;
   state: GameState;
   home: TeamId;
@@ -276,6 +367,8 @@ export interface LiveSlate {
   week: number | null;
   games: SlateGame[];
   dropped: number;
+  /** Games whose teams are not known yet (the playoffs, before the round is set). */
+  undecided?: number;
 }
 
 function toSlateGame(e: EspnEvent): SlateGame | null {
@@ -288,6 +381,7 @@ function toSlateGame(e: EspnEvent): SlateGame | null {
   return {
     id: e.id,
     kickoff,
+    ...(comp.timeValid === false ? { timeSet: false } : {}),
     neutral: comp.neutralSite ?? false,
     state: gameState,
     home: teams.home,
@@ -311,11 +405,14 @@ function toSlateGame(e: EspnEvent): SlateGame | null {
 
 export function normalizeScoreboard(raw: EspnScoreboard, fetchedAt: number, dropped = 0): LiveSlate {
   const games: SlateGame[] = [];
+  let undecided = 0;
   for (const e of raw.events) {
     const g = toSlateGame(e);
     if (g) games.push(g);
+    // ESPN's stand-ins for "TBD" are teams -1 and -2.
+    else if (e.competitions[0]!.competitors.some((c) => c.team.id.startsWith("-"))) undecided++;
     else dropped++;
   }
   games.sort((a, b) => a.kickoff - b.kickoff || a.id.localeCompare(b.id));
-  return { fetchedAt, season: raw.season?.year ?? null, seasonType: raw.season?.type ?? null, week: raw.week?.number ?? null, games, dropped };
+  return { fetchedAt, season: raw.season?.year ?? null, seasonType: raw.season?.type ?? null, week: raw.week?.number ?? null, games, dropped, undecided };
 }

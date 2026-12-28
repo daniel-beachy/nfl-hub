@@ -22,4 +22,4 @@ export function driveKind(d: DriveRow["drive"]): DriveKind {
 }
 
 /** ESPN shouts now and then: "END OF HALF", "MISSED FG". */
-export const resultText = (result: string | null): string => (result ? result.replace(/\bMISSED\b/, "Missed").replace(/^END OF (HALF|GAME)$/, (_, w: string) => `End of ${w[0]}${w.slice(1).toLowerCase()}`) : "—");
+export const resultText = (result: string | null): string => (result ? result.replace(/^TOUCHDOWN$/, "Touchdown").replace(/^DOWNS$/, "Downs").replace(/\bMISSED\b/, "Missed").replace(/^END OF (HALF|GAME)$/, (_, w: string) => `End of ${w[0]}${w.slice(1).toLowerCase()}`) : "—");

@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LiveFeed } from "./feed.ts";
-import { normalizeScoreboard, normalizeSummary } from "./game.ts";
+import { normalizeScoreboard, normalizeSummary, settledScores } from "./game.ts";
 import { Poller, type PollerEnv } from "./poller.ts";
-import { parseScoreboard, parseSummary } from "./schemas.ts";
+import { parseScoreboard, parseSummary, type EspnScoreboard, type EspnSummary } from "./schemas.ts";
 import { espnSource, fetchJson, LiveFetchError, type LiveSource, type WeekQuery } from "./source.ts";
 
 // Fixtures are real ESPN responses recorded 2026-11-16 with `npm run live-fixture`:
@@ -112,10 +112,53 @@ describe("summary", () => {
     expect(at(1)).toBe(at(3));
     expect(at(2)).toBe(at(3));
     expect(g.plays[2]!.wallclock).toBeNull();
-    expect(at(5)).toBe(at(4));
+    // Not with the play before it, which would be early: with the next one, like a missing time.
+    expect(at(5)).toBe(at(6));
+    expect(at(5)).toBeGreaterThan(at(4));
     // Missing at the end: when we first saw it, and that sticks on the next poll.
     expect(g.plays.at(-1)!.at).toBe(9e12);
     expect(normalizeSummary(parsed.value, 9e12 + 10_000, 0, seen)!.plays.at(-1)!.at).toBe(9e12);
+  });
+
+  // 401872657 (SF at LA, 2026 week 1): ESPN stamped one play a day late and every play after it waited.
+  it.each([86_400_000, 7_200_000])("one play stamped %i ms late does not hold back the plays after it", (late) => {
+    const raw = clone(load(FINAL)) as { drives: { previous: { plays: Json[] }[] } };
+    const all = raw.drives.previous.flatMap((d) => d.plays);
+    const own = all.map((p) => Date.parse(p.wallclock as string));
+    all[20]!.wallclock = new Date(own[20]! + late).toISOString();
+    const g = normalizeSummary((parseSummary(raw) as { value: EspnSummary }).value, own.at(-1)! + 60_000)!;
+    expect(g.plays[20]!.at).toBe(g.plays[21]!.at);
+    expect(g.plays.slice(21).map((p) => p.at)).toEqual(own.slice(21).map((t, i, a) => Math.max(...a.slice(0, i + 1), t)));
+    // The newest play, stamped tomorrow: from when it was first seen.
+    const drives = raw.drives.previous;
+    raw.drives.previous = drives.slice(0, drives.findIndex((d) => d.plays.includes(all[20]!)) + 1);
+    const last = raw.drives.previous.at(-1)!;
+    last.plays = last.plays.slice(0, last.plays.indexOf(all[20]!) + 1);
+    if (late > 7_200_000) expect(normalizeSummary((parseSummary(raw) as { value: EspnSummary }).value, own[20]! + 50_000)!.plays.at(-1)!.at).toBe(own[20]! + 50_000);
+  });
+
+  it("irons out a score that drops on a row between plays, and keeps one that was really taken back", () => {
+    const rows = (...s: [number, number, boolean?][]) => s.map(([homeScore, awayScore, scoringPlay = false]) => ({ homeScore, awayScore, scoringPlay }));
+    const flat = (s: { home: number; away: number }[]) => s.map((x) => `${x.home}-${x.away}`).join(" ");
+    // BUF at LA, 401872994: a timeout says 0 to 0 at 27 to 27.
+    expect(flat(settledScores(rows([27, 27], [0, 0], [27, 27]), null))).toBe("27-27 27-27 27-27");
+    // HOU at IND, 401872951: the next right row is a field goal.
+    expect(flat(settledScores(rows([16, 17], [0, 0], [19, 17, true]), null))).toBe("16-17 16-17 19-17");
+    // The newest row of a live game: the header knows.
+    expect(flat(settledScores(rows([27, 27], [0, 0]), { home: 27, away: 27 }))).toBe("27-27 27-27");
+    expect(flat(settledScores(rows([7, 0], [0, 0]), { home: 0, away: 0 }))).toBe("7-0 0-0");
+    // A touchdown taken back stays off, also when they score it again.
+    expect(flat(settledScores(rows([7, 0], [0, 0], [0, 0], [7, 0, true]), { home: 7, away: 0 }))).toBe("7-0 0-0 0-0 7-0");
+    expect(flat(settledScores(rows([7, 0], [0, 0], [0, 0], [0, 0], [0, 0]), { home: 0, away: 0 }))).toBe("7-0 0-0 0-0 0-0 0-0");
+  });
+
+  it("reads a punt's spot from its words when ESPN counts from the wrong goal line", () => {
+    const raw = clone(load(FINAL)) as { drives: { previous: { plays: Json[] }[] } };
+    const p = raw.drives.previous[0]!.plays[3]!;
+    p.start = { down: 4, distance: 24, yardLine: 1, yardsToEndzone: 1, possessionText: "TB 1", team: { id: "27" } };
+    p.end = { down: 1, distance: 10, yardLine: 33, yardsToEndzone: 33, possessionText: "TB 33", team: { id: "9" } };
+    const got = normalizeSummary((parseSummary(raw) as { value: EspnSummary }).value, 9e12)!.plays[3]!;
+    expect([got.start.yardsToEndzone, got.end.yardsToEndzone]).toEqual([99, 33]);
   });
 
   it("never throws, whatever is damaged (500 random mutations)", () => {
@@ -164,6 +207,16 @@ describe("scoreboard", () => {
     expect(slate.games.find((g) => g.id === "401873063")).toMatchObject({ home: "DAL", away: "SF", state: "post", score: { home: 40, away: 46 }, detail: "Final", situation: null });
     // Not started: no score, whatever ESPN's "0" says.
     expect(slate.games.at(-1)).toMatchObject({ home: "BAL", away: "LAC", state: "pre", score: null });
+  });
+
+  it("counts games whose teams are not known yet apart from what it cannot read, and says when no time is set", async () => {
+    const raw = clone(load(BOARD)) as { events: { competitions: { timeValid?: boolean; competitors: { team: { id: string } }[] }[] }[] };
+    raw.events[0]!.competitions[0]!.timeValid = false;
+    const whole = normalizeScoreboard((parseScoreboard(raw) as { value: EspnScoreboard }).value, 0);
+    expect(whole.games.filter((g) => g.timeSet === false)).toHaveLength(1);
+    // The Wild Card week in December: every team is ESPN's stand-in.
+    for (const e of raw.events) e.competitions[0]!.competitors.forEach((c, i) => (c.team.id = String(-1 - i)));
+    expect(normalizeScoreboard((parseScoreboard(raw) as { value: EspnScoreboard }).value, 0)).toMatchObject({ games: [], dropped: 0, undecided: raw.events.length });
   });
 
   it("keeps the readable games and counts the rest", () => {
@@ -369,6 +422,27 @@ describe("feed", () => {
 
     feed.openGame(null);
     expect(feed.getState()).toMatchObject({ gameId: null, game: null });
+    feed.stop();
+  });
+
+  it("a game left for the slate and opened again keeps its box scores, another game starts fresh", async () => {
+    const { feed, advance } = setup();
+    feed.start();
+    feed.openGame("401873063");
+    await settle();
+    const first = feed.getState().boxHistory;
+    expect(first).toHaveLength(1);
+    feed.openGame(null);
+    expect(feed.getState()).toMatchObject({ game: null, boxHistory: [] });
+    advance(30_000);
+    feed.openGame("401873063");
+    expect(feed.getState().game).toBeNull();
+    expect(feed.getState().boxHistory).toEqual(first);
+    await settle();
+    // The same box score, so it keeps the time it was first fetched.
+    expect(feed.getState().boxHistory[0]!.at).toBe(first[0]!.at);
+    feed.openGame("401873065");
+    expect(feed.getState().boxHistory).toEqual([]);
     feed.stop();
   });
 

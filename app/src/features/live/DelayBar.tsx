@@ -47,7 +47,10 @@ export function DelayPanel({ onDone }: { onDone: () => void }) {
   const feed = useLiveFeed();
   const nudge = (by: number) => setPrefs({ liveDelaySeconds: Math.min(MAX_DELAY_SECONDS, Math.max(0, seconds + by)), liveDelayOn: true });
   // Calibration is the one place that reads the newest plays: it has to, to offer the play that is on TV now.
-  const recent = game?.plays.slice(-8).reverse() ?? [];
+  // Not on a game that ended long ago: a tap there would set the longest delay there is.
+  const newest = game?.plays.at(-1);
+  const onAir = newest !== undefined && (game!.state !== "post" || newest.at > feed.source.now() - MAX_DELAY_SECONDS * 1000);
+  const recent = onAir ? game!.plays.slice(-8).reverse() : [];
 
   return (
     <Card flush>

@@ -1,4 +1,5 @@
-import { Route, Routes } from "react-router";
+import { Link, Route, Routes } from "react-router";
+import { Notice } from "../../ui/primitives.tsx";
 import { Game } from "./Game.tsx";
 import { Slate } from "./Slate.tsx";
 import { LiveProvider } from "./useLive.tsx";
@@ -11,6 +12,14 @@ export function LivePage() {
       <Routes>
         <Route index element={<Slate />} />
         <Route path="game/:id" element={<Game />} />
+        <Route
+          path="*"
+          element={
+            <Notice title="There is no page at this address">
+              <Link to="/live">See this week’s games</Link>
+            </Notice>
+          }
+        />
       </Routes>
     </LiveProvider>
   );

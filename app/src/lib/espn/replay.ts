@@ -1,3 +1,4 @@
+import { believableTimes, settledScores } from "./game.ts";
 import { parseSummary, type EspnDrive, type EspnSummary } from "./schemas.ts";
 import { ESPN_BASE_URL, fetchJson, type LiveSource } from "./source.ts";
 
@@ -20,19 +21,22 @@ export interface ReplayOptions {
   realNow?: () => number;
 }
 
+const timeOf = (p: { wallclock?: string }): number | null => {
+  const t = Date.parse(p.wallclock ?? "");
+  return Number.isFinite(t) ? t : null;
+};
+
 /**
  * When each play happened, by id. A play ESPN gave no time (an official timeout, a
  * defensive conversion) takes that of the play before it; without one it would never be
- * shown and the replay would never end.
+ * shown and the replay would never end. The same goes for a time that cannot be right.
  */
 function playTimes(drives: readonly EspnDrive[]): Map<string, number> {
   const times = new Map<string, number>();
   let last = -Infinity;
-  for (const p of drives.flatMap((d) => d.plays)) {
-    const own = Date.parse(p.wallclock ?? "");
-    if (Number.isFinite(own)) last = own;
-    times.set(p.id, last);
-  }
+  const plays = drives.flatMap((d) => d.plays);
+  const own = believableTimes(plays.map((p) => timeOf(p)));
+  plays.forEach((p, i) => times.set(p.id, (last = own[i] ?? last)));
   // Untimed plays before the first timed one: not before the game has begun.
   const first = Math.min(...[...times.values()].filter(Number.isFinite));
   for (const [id, t] of times) if (t === -Infinity) times.set(id, first);
@@ -59,6 +63,11 @@ export function summaryAt(full: EspnSummary, at: number): EspnSummary {
   const last = drives.at(-1);
   if (last) drives[drives.length - 1] = { id: last.id, team: last.team, plays: last.plays };
   const lastPlay = last?.plays.at(-1);
+  // The header has the right score when a row between plays does not (`settledScores`).
+  const flat = all.flatMap((d) => d.plays);
+  const final = (side: "home" | "away") => Number(comp.competitors.find((c) => c.homeAway === side)?.score ?? NaN);
+  const header = { home: final("home"), away: final("away") };
+  const score = lastPlay ? settledScores(flat, Number.isFinite(header.home + header.away) ? header : null)[flat.findIndex((p) => p.id === lastPlay.id)] : undefined;
   const ids = new Set(drives.flatMap((d) => d.plays.map((p) => p.id)));
   return {
     header: {
@@ -67,7 +76,7 @@ export function summaryAt(full: EspnSummary, at: number): EspnSummary {
         {
           date: comp.date,
           ...(comp.neutralSite === undefined ? {} : { neutralSite: comp.neutralSite }),
-          competitors: comp.competitors.map((c) => ({ homeAway: c.homeAway, team: c.team, ...(lastPlay ? { score: String(c.homeAway === "home" ? lastPlay.homeScore : lastPlay.awayScore) } : {}) })),
+          competitors: comp.competitors.map((c) => ({ homeAway: c.homeAway, team: c.team, ...(score ? { score: String(score[c.homeAway]) } : {}) })),
           status: { type: { state: lastPlay ? "in" : "pre" } },
         },
       ],
@@ -121,7 +130,7 @@ export function replaySource(raw: unknown, opts: ReplayOptions): LiveSource {
   const parsed = parseSummary(raw);
   if (!parsed.ok) throw new Error(`This game cannot be replayed (${parsed.error})`);
   const full = parsed.value;
-  const times = (full.drives?.previous ?? []).flatMap((d) => d.plays.map((p) => Date.parse(p.wallclock ?? ""))).filter(Number.isFinite);
+  const times = [...playTimes(full.drives?.previous ?? []).values()].filter(Number.isFinite);
   if (!times.length) throw new Error("This game cannot be replayed (no plays with a time)");
   const realNow = opts.realNow ?? (() => Date.now());
   const speed = Math.min(Math.max(opts.speed, 1), 100_000);

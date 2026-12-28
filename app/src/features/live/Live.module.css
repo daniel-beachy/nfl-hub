@@ -450,6 +450,12 @@
   gap: var(--space-3);
   align-items: start;
 }
+
+/* New plays push the page down, and the browser keeps one thing still: by itself the play
+   list, even while someone reads the drives beside it. It should be the column under the mouse. */
+.columns:has(> .stack:hover) > :first-child {
+  overflow-anchor: none;
+}
 @media (min-width: 64rem) {
   .columns {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);

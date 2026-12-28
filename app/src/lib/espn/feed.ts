@@ -53,6 +53,8 @@ export class LiveFeed {
   private gamePoller: Poller;
   private gameAbort: AbortController | null = null;
   private firstSeen = new Map<string, number>();
+  /** What the last open game had, so going to the slate and back does not start its delay over. */
+  private left: { id: string; boxHistory: FeedState["boxHistory"]; firstSeen: Map<string, number> } | null = null;
 
   constructor(source: LiveSource, env: PollerEnv = browserEnv) {
     this.source = source;
@@ -93,8 +95,10 @@ export class LiveFeed {
   openGame(id: string | null): void {
     if (id === this.state.gameId) return;
     this.gameAbort?.abort();
-    this.firstSeen = new Map();
-    this.set({ gameId: id, game: null, boxHistory: [], gameHealth: FRESH });
+    if (this.state.gameId) this.left = { id: this.state.gameId, boxHistory: this.state.boxHistory, firstSeen: this.firstSeen };
+    const back = id !== null && this.left?.id === id ? this.left : null;
+    this.firstSeen = back?.firstSeen ?? new Map();
+    this.set({ gameId: id, game: null, boxHistory: back?.boxHistory ?? [], gameHealth: FRESH });
     this.gamePoller.stop();
     if (id) this.gamePoller.start();
   }

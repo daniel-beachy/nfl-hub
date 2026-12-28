@@ -83,7 +83,7 @@ export function explain(id: StatId, view: GameView | null, a: Analysis | null): 
         what: "The chance each team wins from the current situation: score, time left, down, distance, field position and timeouts.",
         how:
           a?.wpSource === "nflverse"
-            ? "This finished game shows nflverse's win probability, from the official play-by-play published after the game (nflfastR's model of past games, a play's value after any try). During a game the page shows ESPN's live numbers instead; the two models differ by a few points at times. The hub does not compute its own."
+            ? "This finished game shows nflverse's win probability, from the official play-by-play published after the game (nflfastR's model of past games, a play's value after any try). During a game the page shows ESPN's live numbers instead; the two often differ, by 9 points on average. nflverse's starts every game close to even, because it does not know which team is better, so early on it can say something else than the pregame odds. The hub does not compute its own."
             : "These are ESPN's own live numbers, published after every play, from its model of thousands of past games. The hub does not compute its own. Before kickoff the hub model's pregame odds are shown instead.",
         good: "It is a probability, not a prediction: a team at 80% still loses one game in five. Watch the swings rather than the level.",
         example: view && first && last ? `${view.home} stood at ${pct(first.wp)} after the first play and ${pct(last.wp)} after ${when(last.row)}.` : null,
@@ -95,7 +95,7 @@ export function explain(id: StatId, view: GameView | null, a: Analysis | null): 
         title: "Win probability added (WPA)",
         what: "How much one play changed a team's chance of winning. Unlike EPA it cares about the score and the clock, so a 3-yard run can be huge late in a close game and meaningless in a blowout.",
         how: `Win probability after the play minus win probability after the play before, from ${a?.wpSource === "nflverse" ? "nflverse's" : "ESPN's"} numbers. The feed shows it for the team that gained.`,
-        good: "Most plays move it by under 2 percentage points. A swing of 10 points or more is one of the game's turning points; these are marked on the chart and listed under “What mattered”.",
+        good: `Most plays move it by under 2 percentage points. A swing of 10 points or more is one of the game's turning points. ${view?.status === "final" ? "The three biggest are" : "The biggest, up to five, are"} numbered on the chart and listed with it.`,
         example: big && view ? `Biggest ${sofar}: ${when(big)}, “${short(big.play.text)}” moved ${(big.wpa! > 0 ? view.home : view.away)} ${Math.abs(big.wpa! * 100).toFixed(1)} percentage points.` : null,
       };
     }
@@ -109,7 +109,7 @@ export function explain(id: StatId, view: GameView | null, a: Analysis | null): 
         title: "Explosive plays",
         what: "Long gains. Offenses that produce them score far more often, because they skip the downs where drives usually die.",
         how: `A completed pass or scramble of ${EXPLOSIVE.pass} yards or more, or a run of ${EXPLOSIVE.rush} or more, counted from the play's own yardage.`,
-        good: "An NFL offense averages about 6 to 8 a game. Ten or more is a big day.",
+        good: "An NFL offense averages about 5 a game. Eight or more is a big day.",
         example: best ? `Longest ${sofar}: ${when(best)}, ${nick(best.offense)}, “${short(best.play.text)}”.` : null,
       };
     }

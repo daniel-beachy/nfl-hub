@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { epTableSchema, type EpTable } from "../../../../shared/ep.ts";
 import { modelSeasonSchema, type ModelSeason } from "../../../../shared/model.ts";
 import { officialGameSchema, type OfficialGame } from "../../../../shared/official.ts";
-import { loadData } from "../../lib/data.ts";
+import { loadData, type Loaded } from "../../lib/data.ts";
 
 // The pipeline files Live reads besides ESPN: the EP table behind estimated EPA (plan
 // 9.4), the hub model's pregame odds (plan 8.3) and nflverse's official EPA for a finished
@@ -17,7 +17,14 @@ function useFile<T>(path: string | null, load: () => Promise<T | null>): T | nul
     if (!path) return;
     let live = true;
     let p = cache.get(path) as Promise<T | null> | undefined;
-    if (!p) cache.set(path, (p = load()));
+    if (!p) {
+      p = load().catch(() => {
+        // It did not come through: the next page that needs it asks again.
+        cache.delete(path);
+        return null;
+      });
+      cache.set(path, p);
+    }
     void p.then((data) => live && setValue({ path, data }));
     return () => {
       live = false;
@@ -29,15 +36,21 @@ function useFile<T>(path: string | null, load: () => Promise<T | null>): T | nul
   return value?.path === path ? value.data : undefined;
 }
 
+/** The file, null when there is none; throws when it could not be had, which is not the same. */
+function there<T>(r: Loaded<T>): T | null {
+  if (r.state === "error") throw new Error(r.message);
+  return r.state === "ok" ? r.data : null;
+}
+
 /** The EP table, null when it cannot be had, undefined while loading. */
 export function useEpTable(): EpTable | null | undefined {
-  return useFile("live/ep-table.json", () => loadData("live/ep-table.json", epTableSchema).then((r) => (r.state === "ok" ? r.data : null)));
+  return useFile("live/ep-table.json", () => loadData("live/ep-table.json", epTableSchema).then(there));
 }
 
 /** The hub model's file for a season, null when absent. */
 export function useHubModel(season: number | null): ModelSeason | null | undefined {
   const path = season ? `model/${season}.json` : null;
-  return useFile(path, () => loadData(path!, modelSeasonSchema).then((r) => (r.state === "ok" ? r.data : null)));
+  return useFile(path, () => loadData(path!, modelSeasonSchema).then(there));
 }
 
 /**
@@ -46,5 +59,7 @@ export function useHubModel(season: number | null): ModelSeason | null | undefin
  */
 export function useOfficial(season: number | null, espnId: string | null): OfficialGame | null | undefined {
   const path = season && espnId && /^\d+$/.test(espnId) ? `live/official/${season}/${espnId}.json` : null;
-  return useFile(path, () => loadData(path!, officialGameSchema).then((r) => (r.state === "ok" && r.data.espnId === espnId ? r.data : null)));
+  return useFile(path, () => loadData(path!, officialGameSchema)
+      .then(there)
+      .then((g) => (g?.espnId === espnId ? g : null)));
 }
