@@ -521,41 +521,151 @@
   font-weight: 600;
 }
 
-/* Drives */
-.drive {
-  display: grid;
-  grid-template-columns: 2.75rem minmax(5rem, 1fr) minmax(0, 1.4fr);
-  gap: var(--space-3);
+/* Drives: one field on its side, a row a drive. The field's column runs unbroken from the
+   first row to the last, so a punt and the drive after it line up. */
+.driveKey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding: 0 var(--space-4) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.driveKey span {
+  display: inline-flex;
   align-items: center;
-  padding: var(--space-2) var(--space-4);
-  border-top: 1px solid var(--border);
-  font-size: var(--text-sm);
+  gap: 0.35rem;
 }
-.driveTrack {
-  position: relative;
-  height: 0.75rem;
-  border-radius: var(--radius-sm);
+.driveKey i {
+  width: 0.9rem;
+  height: 0.45rem;
+  border-radius: 2px;
+}
+.driveRow {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) 5.2rem;
+  gap: var(--space-2);
+  align-items: stretch;
+  width: 100%;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+}
+/* By the card's own width: beside the play feed it is narrow on a wide screen too. */
+.driveField[data-wide="true"] .driveRow {
+  grid-template-columns: 4.5rem minmax(0, 1fr) 9.5rem;
+  padding: 0 var(--space-4);
+}
+button.driveRow {
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+button.driveRow:hover {
   background: var(--surface-2);
-  border: 1px solid var(--border);
 }
-.driveMid {
+button.driveRow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.driveCell {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 0.3rem 0;
+  line-height: 1.25;
+}
+.driveTime {
+  white-space: nowrap;
+}
+.driveCell strong {
+  font-weight: 650;
+}
+.driveCell [data-lost="true"] {
+  color: var(--text-muted);
+}
+.driveTurf {
+  position: relative;
+  overflow: hidden;
+  background: var(--field-1);
+}
+.driveTurf svg {
   position: absolute;
-  left: 50%;
-  top: 0;
-  bottom: 0;
-  border-left: 1px dashed var(--border-strong);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.driveTurf line {
+  stroke: var(--field-line);
+  stroke-width: 1;
+}
+.driveTurf line[data-strong="true"] {
+  stroke: var(--field-line-strong);
+}
+.driveEnds {
+  min-height: 1.35rem;
+  overflow: visible;
+}
+.driveEnds span {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+.driveEnds b {
+  color: var(--text);
+  font-size: 0.6875rem;
 }
 .driveBar {
   position: absolute;
-  top: 1px;
-  bottom: 1px;
+  top: 50%;
+  height: 0.7rem;
+  margin-top: -0.35rem;
   border-radius: 2px;
 }
-.driveText {
+/* Where the drive began: a thin post, so direction reads without color. */
+.driveStart {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 1.1rem;
+  margin: -0.55rem 0 0 -1px;
+  background: var(--text-muted);
+}
+.driveTip {
+  position: absolute;
+  top: 50%;
+  width: 0;
+  height: 0;
+  margin-top: -0.5rem;
+  border: 0.5rem solid transparent;
+}
+.drivePlays {
+  margin: 0;
+  padding: var(--space-1) var(--space-4) var(--space-3);
+  background: var(--surface-2);
+  list-style: none;
+  font-size: var(--text-sm);
+}
+.drivePlays li {
   display: grid;
-  gap: 2px;
-  justify-items: start;
-  min-width: 0;
+  grid-template-columns: 1fr auto;
+  gap: 0 var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.drivePlays li:first-child {
+  border-top: 0;
+}
+.drivePlays .meta {
+  grid-column: 1;
 }
 
 /* Team comparison */

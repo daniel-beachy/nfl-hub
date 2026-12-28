@@ -123,6 +123,10 @@ test.describe("game page (M2-6)", () => {
       expect(now.points).toBeLessThanOrEqual(visible.length);
       // The newest drive is still going for this viewer: no result shown for it.
       await expect(page.locator("[data-drive]").first()).toHaveAttribute("data-over", "false");
+      // Its plays, opened, are checked for spoilers with the rest.
+      const newest = page.locator("[data-drive]").first().getByRole("button");
+      if ((await newest.getAttribute("aria-expanded")) === "false") await newest.click();
+      await expect(page.locator("[data-drive] [data-play-ref]").first()).toBeVisible();
       await nothingNewer(page);
       await expect(page.getByTestId("score")).not.toHaveAttribute("data-last-play", now.last!);
     }

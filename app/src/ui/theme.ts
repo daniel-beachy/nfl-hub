@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { readableColor } from "../../../shared/colors.ts";
+import { apart, colorDistance, readableColor, shades } from "../../../shared/colors.ts";
 import { getTeam, type TeamId } from "../../../shared/teams.ts";
 import { usePrefs, type Prefs } from "../lib/prefs.ts";
 
@@ -40,6 +40,37 @@ export function teamColor(id: TeamId, theme: Theme): string {
     cache.set(key, color);
   }
   return color;
+}
+
+/** White as it can be drawn on each surface: the text color on dark, a grey on light. */
+const ROAD_WHITE: Record<Theme, string> = { dark: "e8ebef", light: "7d8794" };
+const pairs = new Map<string, { away: string; home: string }>();
+
+/**
+ * The two colors of one game. The home team keeps its own; the away team too, unless they
+ * are too close to tell apart (Kansas City and New England are both red), also for a
+ * color-blind reader. Then it takes its second color, and if that is no better, as in a
+ * meeting of two teams in black and gold, a lighter or darker shade of its own.
+ */
+export function matchupColors(away: TeamId, home: TeamId, theme: Theme): { away: string; home: string } {
+  const key = `${away}:${home}:${theme}`;
+  let pair = pairs.get(key);
+  if (!pair) {
+    const h = teamColor(home, theme).slice(1);
+    const own = teamColor(away, theme).slice(1);
+    const { color, altColor } = getTeam(away);
+    const readable = (c: string, other: string) => readableColor(c, other, SURFACE[theme]);
+    const plain = (c: string) => /^(ffffff|000000)$/.test(c);
+    const second = [readable(altColor, color), readable(color, altColor)].filter((c) => !plain(c));
+    // A dark primary the team is not drawn in (Houston's navy), lit up; and for a team whose second color is white, its road white.
+    const hidden = colorDistance(own, color).normal > 0.25 ? shades(color, SURFACE[theme]) : [];
+    const options = [own, ...second, ...hidden, ...(plain(altColor) ? [ROAD_WHITE[theme]] : []), ...shades(own, SURFACE[theme]), ...second.flatMap((c) => shades(c, SURFACE[theme]))];
+    const score = (c: string) => Math.min(colorDistance(c, h).normal / 1.5, colorDistance(c, h).colorBlind);
+    const chosen = options.find((c) => apart(c, h)) ?? options.reduce((best, c) => (score(c) > score(best) ? c : best));
+    pair = { away: `#${chosen}`, home: `#${h}` };
+    pairs.set(key, pair);
+  }
+  return pair;
 }
 
 /** Keeps <html> in step with the preferences: the theme and the favorite team's color. */

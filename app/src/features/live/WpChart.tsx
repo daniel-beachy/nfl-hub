@@ -4,10 +4,10 @@ import { useId, useState, type PointerEvent, type ReactNode } from "react";
 import type { GameView } from "../../lib/espn/timeshift.ts";
 import { periodLabel } from "../../lib/periods.ts";
 import { Card } from "../../ui/primitives.tsx";
-import { useTeamColors } from "../../ui/theme.ts";
 import { playText, type Analysis, type PlayRow } from "./analysis.ts";
 import { Explain } from "./Explain.tsx";
 import css from "./Live.module.css";
+import { useGameColors } from "./matchup.tsx";
 import { useWidth } from "./parts.tsx";
 import { storyOf } from "./story.ts";
 
@@ -23,7 +23,7 @@ const M = { top: 12, right: 12, bottom: 22, left: 40 };
 
 export function WpChart({ view, analysis }: { view: GameView; analysis: Analysis }) {
   const [ref, width] = useWidth();
-  const { colorOf } = useTeamColors();
+  const { colorOf } = useGameColors();
   const clip = useId().replace(/:/g, "");
   const [hover, setHover] = useState<number | null>(null);
   const pts = analysis.wp;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { broadcastPitch, flight, HALF, MAX_YAW, OVERHEAD, passExtent, projection, rowX, scatterX, THIRD, thirdStart, type Camera } from "./geometry.ts";
+import { along, broadcastPitch, END_ZONE, flight, fromLeft, GOAL_TO_GOAL, HALF, MAX_YAW, OVERHEAD, paintedNumber, passExtent, projection, rowX, scatterX, THIRD, thirdStart, type Camera } from "./geometry.ts";
 
 const E = { lo: -10, hi: 55 };
 const SIZES = [{ width: 296, height: 355 }, { width: 640, height: 620 }, { width: 1180, height: 620 }];
@@ -69,5 +69,19 @@ describe("a throw's place inside its third", () => {
   });
   it("ends every flight on the ground at the exact depth", () => {
     for (const d of [-4, 0, 33]) expect(flight(5, d, 1)).toEqual([5, d, 0]);
+  });
+});
+
+describe("a field on its side", () => {
+  it("is to scale from the back of one end zone to the back of the other", () => {
+    expect([along(-END_ZONE), along(50), along(GOAL_TO_GOAL + END_ZONE)]).toEqual([0, 0.5, 1]);
+    for (let y = 0; y < 100; y++) expect(along(y + 1) - along(y)).toBeCloseTo(1 / 120, 12);
+  });
+  it("puts both teams on one field: where one punts to, the other starts", () => {
+    // From its own 25 a team going right is at the left 25, one going left at the right 25.
+    expect([fromLeft(25, true), fromLeft(25, false)]).toEqual([25, 75]);
+    // The same spot is 40 yards from one goal line and 60 from the other.
+    expect(fromLeft(40, true)).toBe(fromLeft(60, false));
+    expect([0, 20, 50, 80, 100].map(paintedNumber)).toEqual([0, 20, 50, 20, 0]);
   });
 });

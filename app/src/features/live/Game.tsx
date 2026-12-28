@@ -3,13 +3,15 @@ import { Link, useLocation, useParams } from "react-router";
 import { getTeam, type TeamId } from "../../../../shared/teams.ts";
 import type { GameView } from "../../lib/espn/timeshift.ts";
 import { periodLabel } from "../../lib/periods.ts";
+import { along } from "../../ui/field/geometry.ts";
 import { Badge, Card, Notice, PageHeader } from "../../ui/primitives.tsx";
-import { useTeamColors } from "../../ui/theme.ts";
 import { analyze, playText, type Analysis } from "./analysis.ts";
 import { DelayControls, DelayPanel, useDelayPanel } from "./DelayBar.tsx";
+import { Drives } from "./DriveField.tsx";
 import { ExplainProvider } from "./Explain.tsx";
-import { BoxScore, Drives, EpaSourceBadge, PlayFeed, TeamCompare } from "./GameTables.tsx";
+import { BoxScore, EpaSourceBadge, PlayFeed, TeamCompare } from "./GameTables.tsx";
 import css from "./Live.module.css";
+import { Matchup, useGameColors } from "./matchup.tsx";
 import { Retrying, kickoffText, seasonOf, useDocumentTitle } from "./parts.tsx";
 import { WpBar } from "./Slate.tsx";
 import { hubHomeWin } from "./slate.ts";
@@ -78,21 +80,25 @@ export function Game() {
         <Retrying health={gameHealth} />
         {!view && gameHealth.status === "loading" && <Notice title="Loading game" />}
         {!view && gameHealth.status === "retrying" && <Notice title="This game could not be loaded" tone="warn">{gameHealth.error}</Notice>}
-        {view && <Header view={view} cutoff={cutoff} hub={hub} analysis={analysis} />}
-        {view && view.status === "pre" && <Notice title="Not started yet">Plays, win probability and stats appear here from kickoff.</Notice>}
-        {view?.off && <Notice title={view.off}>ESPN lists this game as not played, so there is no score and there are no plays.</Notice>}
-        {view && analysis && view.plays.length > 0 && (
-          <>
-            <WpChart view={view} analysis={analysis} />
-            <div className={css.columns}>
-              <PlayFeed view={view} analysis={analysis} />
-              <div className={css.stack}>
-                <TeamCompare view={view} analysis={analysis} epaMissing={table === null} />
-                <Drives view={view} analysis={analysis} />
-              </div>
-            </div>
-            <BoxScore view={view} analysis={analysis} />
-          </>
+        {view && (
+          <Matchup away={view.away} home={view.home}>
+            <Header view={view} cutoff={cutoff} hub={hub} analysis={analysis} />
+            {view.status === "pre" && <Notice title="Not started yet">Plays, win probability and stats appear here from kickoff.</Notice>}
+            {view.off && <Notice title={view.off}>ESPN lists this game as not played, so there is no score and there are no plays.</Notice>}
+            {analysis && view.plays.length > 0 && (
+              <>
+                <WpChart view={view} analysis={analysis} />
+                <div className={css.columns}>
+                  <PlayFeed view={view} analysis={analysis} />
+                  <div className={css.stack}>
+                    <TeamCompare view={view} analysis={analysis} epaMissing={table === null} />
+                    <Drives view={view} analysis={analysis} />
+                  </div>
+                </div>
+                <BoxScore view={view} analysis={analysis} />
+              </>
+            )}
+          </Matchup>
         )}
       </div>
     </ExplainProvider>
@@ -100,7 +106,7 @@ export function Game() {
 }
 
 function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: number; hub: number | null; analysis: Analysis | null }) {
-  const { colorOf } = useTeamColors();
+  const { colorOf } = useGameColors();
   const last = view.plays.at(-1);
   // The last snap, kick or score; not a timeout or period marker.
   const lastReal = view.plays.findLast((p) => !/timeout|end period|end of (half|game|quarter)|two-minute/i.test(p.type)) ?? last;
@@ -161,15 +167,14 @@ function Header({ view, cutoff, hub, analysis }: { view: GameView; cutoff: numbe
 
 /** Where the ball is: the offense's own goal on the left, the line to gain marked. */
 function FieldStrip({ view }: { view: GameView }) {
-  const { colorOf } = useTeamColors();
+  const { colorOf } = useGameColors();
   const s = view.situation!;
   if (!s.team || s.yardsToEndzone === null || s.yardsToEndzone <= 0 || s.yardsToEndzone >= 100) return null;
   const offense = s.team;
   const defense = offense === view.home ? view.away : view.home;
   const ball = 100 - s.yardsToEndzone;
   const goal = s.distance && s.distance > 0 && s.distance < s.yardsToEndzone ? ball + s.distance : null;
-  // 0 to 120 across the strip: 10 yards of end zone each side.
-  const x = (yd: number) => `${((yd + 10) / 120) * 100}%`;
+  const x = (yd: number) => `${along(yd) * 100}%`;
   return (
     <div className={css.field} role="img" aria-label={`${offense} ball, ${s.text ?? ""} at ${s.possessionText ?? ""}`} data-testid="field">
       <svg width="100%" height="34" preserveAspectRatio="none">

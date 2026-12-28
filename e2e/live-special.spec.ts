@@ -102,3 +102,41 @@ test("a cancelled and a postponed game show ESPN's word, no score, and are not f
   await expect(page).toHaveTitle("BUF at CIN · Canceled · NFL Hub");
   await expect(page.locator("main")).not.toContainText("Final");
 });
+
+test("drives lie on one field, to scale, both ways, and open their plays (L3)", async ({ page }) => {
+  await open(page, "/game/401772873");
+  const rows = page.locator("[data-drive]");
+  await expect(rows).toHaveCount(18);
+  // Every bar sits where its yards say, in the same column on every row.
+  const bars = await rows.evaluateAll((els) =>
+    els.flatMap((el) => {
+      const bar = el.querySelector<HTMLElement>("[data-from]");
+      if (!bar) return [];
+      const turf = bar.parentElement!.getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      const [from, to] = [Number(bar.dataset.from), Number(bar.dataset.to)];
+      return [{ left: turf.left, width: turf.width, lo: ((b.left - turf.left) / turf.width) * 120 - 10, hi: ((b.right - turf.left) / turf.width) * 120 - 10, from, to, kind: (el as HTMLElement).dataset.kind, team: el.querySelector("button span span")!.textContent }];
+    }),
+  );
+  expect(bars.length).toBeGreaterThanOrEqual(17);
+  for (const b of bars) {
+    expect(b.left).toBeCloseTo(bars[0]!.left, 0);
+    expect(b.lo).toBeCloseTo(Math.min(b.from, b.to), 0);
+    expect(b.hi).toBeCloseTo(Math.max(b.from, b.to), 0);
+    // JAX is the visitor and goes right, LV goes left: a touchdown ends in the other team's end zone.
+    if (b.kind === "touchdown") expect(b.to).toBe(b.team === "JAX" ? 100 : 0);
+  }
+  expect(new Set(bars.map((b) => b.kind)).size).toBeGreaterThanOrEqual(3);
+  // The game reads from kickoff down once it is over.
+  await expect(rows.first()).toContainText("Q1 15:00");
+  await expect(rows.last()).toContainText("30–29");
+  const td = page.locator('[data-kind="touchdown"]').first();
+  await td.getByRole("button").click();
+  await expect(td.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+  await expect(td.locator("[data-play-ref]").last()).toContainText("TOUCHDOWN");
+  // One at a time, and by keyboard.
+  await rows.first().getByRole("button").press("Enter");
+  await expect(td.locator("[data-play-ref]")).toHaveCount(0);
+  await expect(rows.first().locator("[data-play-ref]").first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

@@ -6,9 +6,9 @@ import type { SlateGameView } from "../../lib/espn/timeshift.ts";
 import { periodLabel } from "../../lib/periods.ts";
 import { usePrefs } from "../../lib/prefs.ts";
 import { Badge, Notice, PageHeader } from "../../ui/primitives.tsx";
-import { useTeamColors } from "../../ui/theme.ts";
 import { DelayControls, DelayPanel, useDelayPanel } from "./DelayBar.tsx";
 import css from "./Live.module.css";
+import { Matchup, useGameColors } from "./matchup.tsx";
 import { Retrying, kickoffText, seasonOf, useDocumentTitle } from "./parts.tsx";
 import { FIRST_SEASON, groupSlate, hubHomeWin, weekKey, weekLabel, weekOptions } from "./slate.ts";
 import { currentSeason, useChosenWeek, useDelayed, useFeedState, useIsReplay } from "./useLive.tsx";
@@ -36,7 +36,9 @@ export function Slate() {
         <h2 className={css.sectionTitle}>{title}</h2>
         <div className={css.tiles}>
           {games.map((g) => (
-            <Tile key={g.id} game={g} hub={hubHomeWin(model ?? null, g)} />
+            <Matchup key={g.id} away={g.away} home={g.home}>
+              <Tile game={g} hub={hubHomeWin(model ?? null, g)} />
+            </Matchup>
           ))}
         </div>
       </section>
@@ -152,7 +154,7 @@ function statusText(g: SlateGameView): string {
 
 function Tile({ game: g, hub }: { game: SlateGameView; hub: number | null }) {
   const { search } = useLocation();
-  const { colorOf } = useTeamColors();
+  const { colorOf } = useGameColors();
   const s = g.situation;
   const live = g.state === "in" && !g.syncing;
   const winner = g.state === "post" && g.score ? (g.score.home > g.score.away ? g.home : g.score.away > g.score.home ? g.away : null) : null;
@@ -197,7 +199,7 @@ function Tile({ game: g, hub }: { game: SlateGameView; hub: number | null }) {
 }
 
 export function WpBar({ home, away, homeWp, label }: { home: TeamId; away: TeamId; homeWp: number; label: string }) {
-  const { colorOf } = useTeamColors();
+  const { colorOf } = useGameColors();
   const a = Math.round((1 - homeWp) * 100);
   const h = 100 - a;
   return (

@@ -5,13 +5,13 @@ import type { BoxPlayerGroup } from "../../lib/espn/game.ts";
 import type { GameView } from "../../lib/espn/timeshift.ts";
 import { periodLabel } from "../../lib/periods.ts";
 import { Badge, Card, Notice, Segmented } from "../../ui/primitives.tsx";
-import { useTeamColors } from "../../ui/theme.ts";
 import { usePlayerLinks, type PlayerLinks } from "../players/links.ts";
 import { pct, playerEpa, playText, signed, type Analysis, type PlayRow, type TeamSummary } from "./analysis.ts";
 import { Explain } from "./Explain.tsx";
 import type { StatId } from "./explainers.ts";
 import { seasonOf } from "./parts.tsx";
 import css from "./Live.module.css";
+import { useGameColors } from "./matchup.tsx";
 
 // The game page's lists and tables (plan 9.1): play feed, drives, team comparison and box
 // score. All from the delayed view and its analysis.
@@ -21,8 +21,8 @@ type Filter = "all" | "big" | "scoring";
 
 const isBig = (r: PlayRow) => r.play.scoring || r.play.turnover || r.giveaways.length > 0 || r.explosive || (r.wpa !== null && Math.abs(r.wpa) >= 0.05);
 
-function TeamChip({ team }: { team: TeamId | null }) {
-  const { colorOf } = useTeamColors();
+export function TeamChip({ team }: { team: TeamId | null }) {
+  const { colorOf } = useGameColors();
   if (!team) return null;
   return (
     <span className={css.teamChip} style={{ borderColor: colorOf(team) }}>
@@ -100,48 +100,6 @@ export function PlayFeed({ view, analysis }: { view: GameView; analysis: Analysi
   );
 }
 
-export function Drives({ view, analysis }: { view: GameView; analysis: Analysis }) {
-  const { colorOf } = useTeamColors();
-  const drives = [...analysis.drives].reverse();
-  return (
-    <Card title="Drives" flush>
-      <p className={`${css.meta} ${css.panelNote}`}>Each bar runs from the offense's own goal line on the left toward the end zone on the right.</p>
-      <ol className={css.list} data-testid="drives">
-        {drives.map(({ drive, from, to, snaps }) => {
-          const color = drive.team ? colorOf(drive.team) : "var(--text-faint)";
-          const lo = from === null ? null : Math.min(from, to ?? from);
-          const hi = from === null ? null : Math.max(from, to ?? from);
-          return (
-            <li key={drive.id} className={css.drive} data-drive={drive.id} data-over={drive.over}>
-              <TeamChip team={drive.team} />
-              <div className={css.driveTrack} aria-hidden="true">
-                <span className={css.driveMid} />
-                {lo !== null && hi !== null && <span className={css.driveBar} style={{ left: `${lo}%`, width: `${Math.max(1, hi - lo)}%`, background: color }} />}
-              </div>
-              <div className={css.driveText}>
-                {drive.over ? (
-                  <>
-                    <span className={drive.isScore ? css.playScoring : undefined}>{drive.result ?? "—"}</span>
-                    {drive.description && <span className={css.meta}>{drive.description}</span>}
-                  </>
-                ) : view.status === "final" ? null : (
-                  <>
-                    <Badge tone="ok">In progress</Badge>
-                    <span className={css.meta}>
-                      {snaps} {snaps === 1 ? "play" : "plays"}
-                      {from !== null && to !== null ? `, ${to - from} yards so far` : ""}
-                    </span>
-                  </>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </Card>
-  );
-}
-
 interface CompareRow {
   label: ReactNode;
   stat?: StatId;
@@ -177,7 +135,7 @@ export function EpaSourceBadge({ analysis }: { analysis: Analysis }) {
 }
 
 export function TeamCompare({ view, analysis, epaMissing }: { view: GameView; analysis: Analysis; epaMissing: boolean }) {
-  const { colorOf } = useTeamColors();
+  const { colorOf } = useGameColors();
   const { away, home } = analysis.teams;
   return (
     <Card title="Team comparison" actions={analysis.hasEpa && <EpaSourceBadge analysis={analysis} />} flush>
