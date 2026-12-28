@@ -140,16 +140,18 @@ function oneEnd(spots: readonly RawSpot[]): boolean {
  * The spot in words ("TB 1") decides how far the ball is from the end zone: it is what the play's own
  * description says. ESPN's number counts nearly half of the punts from the wrong goal line, and
  * from 2020 to 2024 it is now and then plain wrong (72 for "WSH 11" with Buffalo at that 11).
+ * Not on a goal line: "JAX 0" is an interception in the end zone, and the number has the touchback.
  */
 function toSpot(raw: RawSpot, believeWords: boolean): Spot {
   const positive = (n: number | undefined) => (n !== undefined && n > 0 ? n : null);
   const team = spotTeam(raw);
   const words = (believeWords && raw?.possessionText) || null;
+  const said = team && words ? yardsToEndzone(words, team) : null;
   return {
     down: positive(raw?.down),
     distance: raw?.distance ?? null,
     yardLine: raw?.yardLine ?? null,
-    yardsToEndzone: (team && words ? yardsToEndzone(words, team) : null) ?? raw?.yardsToEndzone ?? null,
+    yardsToEndzone: said !== null && said > 0 && said < 100 ? said : (raw?.yardsToEndzone ?? said),
     team,
     text: raw?.shortDownDistanceText ?? null,
     possessionText: words,

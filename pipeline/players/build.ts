@@ -739,7 +739,8 @@ export function buildSeason(inp: SeasonInputs): SeasonOutput {
         const better = METRIC_BY_ID[id].higherIsBetter;
         for (const r of pool) {
           const v = r.metrics[id];
-          if (v === undefined) continue;
+          // Alone with a number (the one running back who threw), he has nobody to be compared with.
+          if (v === undefined || values.length < 2) continue;
           r.percentiles ??= {};
           r.percentiles[id] = percentileOf(values, v, better === false);
         }

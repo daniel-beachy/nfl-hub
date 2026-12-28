@@ -15,7 +15,7 @@ Expected: `ok`, as it is today for a market that is only short of teams that are
 
 Where: `pipeline/sources/finalize.ts` (a metric with no team at all is `market-missing`), `pipeline/sources/settle.ts` (`settleCoverage` only looks at `team-coverage`). The conference market follows after the title games, the Super Bowl and the awards in February.
 
-Status: fixed. A market that is gone counts as settled when ESPN FPI, Kalshi and Polymarket have every team in or out, and an award's when they have a winner (`settle.ts`); with a division still open it is `partial` as before. Replayed with the snapshot of 12-28 moved to January. Left: once every source has dropped an award or the Super Bowl market in February, nobody can say it was decided, so DraftKings and Bovada will read `partial` until March.
+Status: fixed. A market that is gone counts as settled when ESPN FPI, Kalshi and Polymarket have every team in or out, and an award's when they have a winner (`settle.ts`); with a division still open it is `partial` as before. Replayed with the snapshot of 12-28 moved to January. Left for February: a book with no market at all after the Super Bowl reads `error`, as an empty answer always does, and an award no other source lists any more reads as missing. Expect an issue for DraftKings and Bovada until March.
 
 ### 2. Players whose short name has more than one letter get no EPA while a game is on
 The league writes "Bi.Robinson" and "Bri.Thomas" when two players share a first letter and a last name. The page only looks for "B.Robinson", so in the box score of a live game, and of a finished one until nflverse's file arrives the next morning, those players have "–" for EPA.
@@ -24,7 +24,7 @@ How to see it: `#/live/game/401873127` (ATL at WAS) with the official file block
 
 Where: `features/live/analysis.ts`, `shortNames` and `find`. `sameName` beside it already reads such names.
 
-Status: fixed (`findPlayer`). In 190 real games the estimate now gives 2,118 of 2,643 men the same carries or targets as the box score in 2020 to 2024 (before: 2,067) and 1,771 of 1,949 in 2025 and 2026 (before: 1,741). What is left is nearly all scrambles and kneels, which are not counted as carries on purpose.
+Status: fixed (`findPlayer`). In 190 real games the estimate now gives 2,126 of 2,643 men the same carries or targets as the box score in 2020 to 2024 (before: 2,067) and 1,771 of 1,949 in 2025 and 2026 (before: 1,741). What is left is nearly all scrambles and kneels, which are not counted as carries on purpose.
 
 ### 3. Drives of 2020 to 2024 are drawn wrong
 On "Drives", about one drive in eleven of those seasons has a bar that is more than 12 yards off the yards written beside it, 70 of them running the wrong way. In 110 games of 2020 to 2024, 225 of 2,404 drives, in 95 of the games. 2025 and 2026: 2 of 1,905.
@@ -33,7 +33,7 @@ How to see it: `#/live/game/401326364?season=2021&week=3`, Buffalo's drive at Q3
 
 Where: `lib/espn/game.ts`, `toSpot`. In these seasons ESPN's `yardsToEndzone` can be plain wrong (72 for "WSH 11" with Buffalo at the Washington 11), while its spot in words is right. The words are only believed when the number is the exact mirror image. Believing them always leaves 24 of the 225; the rest were not looked into. Always believing them also breaks one drive that is right today (401873141, Chicago's 94-yard touchdown, would end at 85), probably where ESPN has the wrong team on a row.
 
-Status: fixed. The spot in words is always believed; one game names one team at both ends (401772784), and there the number is. Two more causes were behind the rest: a flag on the try after a touchdown was taken for the drive's end, and a lost ball was drawn where the defense got it. Of 2,345 drives of 2020 to 2024, 9 are more than 12 yards off (before: 177), and of 1,801 since, 4 (before: 14), all in that game. The 9 are drives ESPN splits or measures differently. A snap that got away also no longer gives the offense the defense's return yards; the four such games now match the box score.
+Status: fixed. The spot in words is always believed; one game names one team at both ends (401772784), and there the number is. Two more causes were behind the rest: a flag on the try after a touchdown was taken for the drive's end, and a lost ball was drawn where the defense got it. Of 2,345 drives of 2020 to 2024, 8 are more than 12 yards off (before: 177), and of 1,801 since, 4 (before: 14), all in that game. The 8 are drives ESPN splits or measures differently. A snap that got away also no longer gives the offense the defense's return yards; the four such games now match the box score.
 
 ### 4. "Better than 5%" of players for someone who beats nobody
 Under each headline number a player page says how many of the qualified players he beats. Among equals it is wrong, and with touchdowns, fumbles or interceptions many are equal. Calvin Ridley's 0 receiving touchdowns in 2025 are "Better than 5%": 11 of 111 receivers have 0 and nobody has fewer. His 0 fumbles lost are "Better than 60%", though only 22 of 111 lost one. Of 14,722 headline figures since 2020, 995 are 5 points or more too high, by 12 at most, and 154 say "better than" some percent for a man who beats nobody.
@@ -42,7 +42,7 @@ How to see it: `#/players/00-0034837?season=2025`, "Receiving TDs", and "Fumbles
 
 Where: `pipeline/players/build.ts`, `percentileOf` gives equals the middle rank, which is a fair way to draw the bar; `features/players/Numbers.tsx`, `Percentile` words it as a count. The sentence or the number has to change. For a number that few of the group have (Patrick Mahomes's receiving touchdowns in 2020) the comparison is only with those who have it, which the note doesn't say.
 
-Status: fixed. The number is now the share of the others who are worse, so equals are not beaten; 0 reads "Better than nobody", and the note says the comparison is with those who have the number. The bar shows the same number.
+Status: fixed. The number is now the share of the others who are worse, so equals are not beaten; 0 reads "Better than nobody", someone alone with a number is compared with nobody, and the note says the comparison is with those who have the number. The bar shows the same number.
 
 ### 5. DraftKings' Coach and Offensive Rookie charts lead with long shots
 DraftKings' tab for Coach of the Year opens with Dan Campbell at 9% and nobody else above 1%. Kyle Shanahan, the favorite everywhere else (50 to 66%), is not there, nor are John Harbaugh and Todd Monken: none of them in any of the 57 snapshots. Offensive Rookie has Fernando Mendoza first at 41% and Carnell Tate at 14% from September 8, while the others have Tate at 71 to 78%. ESPN's list of DraftKings' odds leaves these men out, and nothing on the page says so. The odds on the two boards add up to 0.11 and 0.50; DraftKings' other awards add up to 1.07 or more. Dan Campbell's 9% also counts in Consensus.

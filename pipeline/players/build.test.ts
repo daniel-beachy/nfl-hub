@@ -134,6 +134,20 @@ describe("buildSeason", () => {
     expect(file(QB).reg!.percentiles).toBeNull();
     expect(out.leaders.post).toBeNull();
   });
+  it("compares nobody with himself alone (Z1-4)", () => {
+    const weeks = Array.from({ length: 20 }, () => 0);
+    const many = buildSeason(base({ stats: stats.map((s) => (s.position_group === "RB" ? { ...s, carries: 100, ...(s.player_id === RB && { attempts: 1, completions: 1, passing_yards: 5 }) } : s)), pbp: [...pbp, ...weeks.map((_, i) => run({ play_id: 100 + i }))] }));
+    const pool = many.leaders.reg.rows.filter((r) => r.positionGroup === "RB" && r.qualified);
+    expect(pool.length).toBeGreaterThan(1);
+    for (const r of pool) {
+      const p = many.players.find((x) => x.id === r.id)!.reg!;
+      for (const id of Object.keys(p.metrics) as (keyof typeof p.metrics)[]) {
+        const others = pool.filter((o) => o.id !== r.id && o.metrics[id] !== undefined).length;
+        expect(p.percentiles![id] !== undefined, `${r.id} ${id}`).toBe(others > 0);
+      }
+    }
+    expect(pool.some((r) => Object.keys(r.metrics).length > Object.keys(many.players.find((x) => x.id === r.id)!.reg!.percentiles!).length)).toBe(true);
+  });
   it("splits a traded player by team and lists both teams in order", () => {
     const p = file(TRADED);
     expect(p.reg).toMatchObject({ team: "DEN", teams: ["KC", "DEN"] });

@@ -166,6 +166,10 @@ describe("summary", () => {
     raw.drives.previous[0]!.plays[3]!.start = { down: 1, distance: 10, yardLine: 89, yardsToEndzone: 72, possessionText: "WSH 11", team: { id: "2" } };
     const read = (r: unknown) => normalizeSummary((parseSummary(r) as { value: EspnSummary }).value, 9e12)!;
     expect(read(raw).plays[3]!.start.yardsToEndzone).toBe(11);
+    // An interception in the end zone: the number has the touchback, and the estimate needs it.
+    const picked = clone(raw);
+    picked.drives.previous[0]!.plays[3]!.end = { down: 1, distance: 10, yardLine: 80, yardsToEndzone: 80, possessionText: "WSH 0", team: { id: "28" } };
+    expect(read(picked).plays[3]!.end.yardsToEndzone).toBe(80);
     // Las Vegas against Cleveland in 2025: "LV 28" for Cleveland's own 28. Only the number can tell.
     for (const d of raw.drives.previous) for (const p of d.plays) for (const s of [p.start, p.end] as (Json | undefined)[]) if (s?.possessionText) s.possessionText = String(s.possessionText).replace(/^[A-Z]+/, "WSH");
     expect(read(raw).plays[3]!.start).toMatchObject({ yardsToEndzone: 72, possessionText: null });

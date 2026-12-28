@@ -116,9 +116,15 @@ export function elapsedAt(period: number, clock: string, ot = 600): number {
   return 3600 + (period - 5) * ot + Math.max(0, ot - left);
 }
 
+/**
+ * Six points for the offense on a play ESPN calls a score. The points alone don't do: a touchdown
+ * taken back on review can keep them, and now and then the row before already has them.
+ */
 const isTouchdown = (p: LivePlay, prev: LivePlay | undefined, offenseIsHome: boolean) => {
-  const pts = offenseIsHome ? p.homeScore - (prev?.homeScore ?? 0) : p.awayScore - (prev?.awayScore ?? 0);
-  return pts >= 6;
+  if (!p.scoring) return false;
+  const [home, away] = [p.homeScore - (prev?.homeScore ?? 0), p.awayScore - (prev?.awayScore ?? 0)];
+  if (home === 0 && away === 0) return p.scoringType === "touchdown" && !/\breturn\b/i.test(p.type);
+  return (offenseIsHome ? home : away) >= 6;
 };
 
 /** ESPN's own third downs ("6-15": converted, tried), from the box score the viewer has. */

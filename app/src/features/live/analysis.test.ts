@@ -257,7 +257,7 @@ describe("a finished game's win probability with nflverse's numbers (L1)", () =>
 
 // L1: made-up drives. DEN is home; spots are yards from the end zone the offense attacks.
 describe("drives on the field (L1)", () => {
-  type Row = { type: string; text: string; team?: string; from: number; end?: [string, number]; score?: [number, number]; down?: number };
+  type Row = { type: string; text: string; team?: string; from: number; end?: [string, number]; score?: [number, number]; scoring?: boolean; scoringType?: string; down?: number };
   const ID: Record<string, string> = { DEN: "7", LV: "13" };
   function game(drives: { team: string; result: string; plays: Row[] }[]) {
     let n = 0;
@@ -269,7 +269,7 @@ describe("drives on the field (L1)", () => {
           team: { id: ID[d.team] },
           displayResult: d.result,
           plays: d.plays.map((p) => ({
-            id: `p${++n}`, type: { id: "1", text: p.type }, text: p.text, homeScore: p.score?.[0] ?? 0, awayScore: p.score?.[1] ?? 0, period: { number: 1 }, clock: { displayValue: "10:00" }, wallclock: new Date(Date.UTC(2026, 11, 20, 21, 25, n)).toISOString(),
+            id: `p${++n}`, type: { id: "1", text: p.type }, text: p.text, homeScore: p.score?.[0] ?? 0, awayScore: p.score?.[1] ?? 0, period: { number: 1 }, clock: { displayValue: "10:00" }, scoringPlay: p.scoring ?? p.score !== undefined, ...(p.scoringType && { scoringType: { name: p.scoringType } }), wallclock: new Date(Date.UTC(2026, 11, 20, 21, 25, n)).toISOString(),
             start: { down: p.down ?? 1, distance: 10, yardLine: 0, yardsToEndzone: p.from, team: { id: ID[p.team ?? d.team] } },
             end: p.end ? { down: 1, distance: 10, yardLine: 0, yardsToEndzone: p.end[1], team: { id: ID[p.end[0]] } } : undefined,
           })),
@@ -302,6 +302,15 @@ describe("drives on the field (L1)", () => {
     expect(game([{ team: "DEN", result: "Fumble", plays: [snap] }])).toEqual([[43, 28, 1]]);
   });
 
+  it("a touchdown taken back on review is none, though its row keeps the points (Z1-3)", () => {
+    const back: Row = { type: "Pass Incompletion", text: "B.Nix pass short right to C.Sutton for 6 yards, TOUCHDOWN. The Replay Official reviewed the ruling, and the play was REVERSED. B.Nix pass incomplete short right to C.Sutton.", from: 6, end: ["DEN", 6], score: [6, 0], scoring: false };
+    expect(game([{ team: "DEN", result: "Field Goal", plays: [back] }])).toEqual([[94, 94, 1]]);
+    // And a real one whose points ESPN had put on the row before.
+    const early: Row = { type: "Rush", text: "J.Runner left tackle to LV 23 for no gain.", from: 23, end: ["DEN", 23], score: [7, 0], scoring: false };
+    const real: Row = { type: "Passing Touchdown", text: "B.Nix pass to C.Sutton for 23 yards, TOUCHDOWN.", from: 23, end: ["DEN", 15], score: [7, 0], scoringType: "touchdown" };
+    expect(game([{ team: "DEN", result: "Touchdown", plays: [early, real] }])).toEqual([[77, 100, 2]]);
+  });
+
   it("blocked and missed kicks end the drive where the last play did", () => {
     const run: Row = { type: "Rush", text: "J.Runner up the middle to LV 22 for 3 yards.", from: 25, end: ["DEN", 22] };
     expect(game([{ team: "DEN", result: "Blocked FG", plays: [run, { type: "Blocked Field Goal", text: "W.Lutz 40 yard field goal is BLOCKED (M.Crosby), RECOVERED by LV-T.Koonce at LV 30.", from: 22, end: ["LV", 60], down: 4 }] }])).toEqual([[75, 78, 1]]);
@@ -319,7 +328,7 @@ describe("drives on the field (L1)", () => {
 
   it("a touchdown on a drive's first play reaches the end zone, whatever spot ESPN gives its end; a first play after a score does not", () => {
     const td: Row = { type: "Passing Touchdown", text: "B.Nix pass deep left to C.Sutton for 60 yards, TOUCHDOWN. W.Lutz extra point is GOOD.", from: 60, end: ["DEN", 15], score: [7, 0] };
-    const short: Row = { type: "Rush", text: "J.Runner left guard to DEN 33 for 3 yards.", from: 70, end: ["DEN", 67], score: [7, 0] };
+    const short: Row = { type: "Rush", text: "J.Runner left guard to DEN 33 for 3 yards.", from: 70, end: ["DEN", 67], score: [7, 0], scoring: false };
     expect(game([{ team: "DEN", result: "Touchdown", plays: [td] }, { team: "DEN", result: "End of Half", plays: [short] }])).toEqual([[40, 100, 1], [30, 33, 1]]);
   });
 
