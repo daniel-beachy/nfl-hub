@@ -3,11 +3,11 @@ import type { GameView } from "../../lib/espn/timeshift.ts";
 import { periodLabel } from "../../lib/periods.ts";
 import { along, END_ZONE, fromLeft, paintedNumber } from "../../ui/field/geometry.ts";
 import { Badge, Card } from "../../ui/primitives.tsx";
-import { useTeamColors } from "../../ui/theme.ts";
 import { playText, signed, type Analysis, type DriveRow } from "./analysis.ts";
 import { DRIVE_KINDS, driveKind, resultText } from "./drives.ts";
 import { TeamChip } from "./GameTables.tsx";
 import css from "./Live.module.css";
+import { useGameColors } from "./matchup.tsx";
 import { useWidth } from "./parts.tsx";
 
 // Every drive on one real field (L3 of docs/cruise-queue.md): the away team goes right, the
@@ -20,7 +20,7 @@ const share = (yard: number) => `${along(yard) * 100}%`;
 
 /** The turf behind one row: end zones in the teams' colors and a line every ten yards. */
 function Turf({ view, className, children }: { view: GameView; className?: string; children?: ReactNode }) {
-  const { colorOf } = useTeamColors();
+  const { colorOf } = useGameColors();
   return (
     <div className={`${css.driveTurf} ${className ?? ""}`} aria-hidden="true">
       <svg>
