@@ -19,7 +19,7 @@ export interface SourceInfo {
   color: readonly [string, string];
 }
 
-const DEVIG = "Prices for a complete group (all 32 teams, a conference, a division) are scaled to add up to 100%, which removes the bookmaker's margin. Incomplete groups and awards are shown as quoted.";
+const DEVIG = "Prices for a complete group (all 32 teams, a conference, a division) are scaled to add up to 100%, which removes the bookmaker's margin. When only teams that are out are missing, the rest are scaled the same way. Other incomplete groups and awards are shown as quoted.";
 
 export const SOURCE_INFO: Record<SeriesSourceId, SourceInfo> = {
   consensus: { label: "Consensus", kind: "Median of markets", about: "The middle value of DraftKings, Polymarket, Kalshi and Bovada on each day, shown when at least two of them have a number.", values: "Computed by NFL Hub from the market tabs; it is not a quote from anyone.", color: ["#e8ebef", "#14181d"] },
