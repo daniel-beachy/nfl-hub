@@ -4,7 +4,7 @@ import { matchable, matchOfficial, readRow, type OfficialGame, type OfficialPlay
 import { teamFromGamebook, type TeamId } from "../../../../shared/teams.ts";
 import type { BoxPlayerGroup, LivePlay } from "../../lib/espn/game.ts";
 import type { DriveView, GameView } from "../../lib/espn/timeshift.ts";
-import { gainOn, giveaways, ruling } from "./ruling.ts";
+import { gainOn, giveaways, lostSnapAt, ruling } from "./ruling.ts";
 
 // Everything the game page shows beyond ESPN's own numbers, derived from a delayed view
 // (plan 9.3) and nothing else, so it can never be ahead of the viewer. Pure; tested in
@@ -188,17 +188,20 @@ function driveRow(drive: DriveView, rows: readonly PlayRow[], indexOf: ReadonlyM
   const own = drive.plays.map((p) => rows[indexOf.get(p.id)!]!).filter((r) => r.offense === team && r.kind !== "none");
   const moves = own.filter((r) => r.kind !== "kick");
   const spot = (y: number | null) => (y !== null && y >= 0 && y <= 100 ? 100 - y : null);
-  const last = moves.at(-1);
+  const scored = (r: PlayRow) => isTouchdown(r.play, rows[indexOf.get(r.play.id)! - 1]?.play, team === home);
+  // The drive ends with its touchdown: a flag on the try comes after it, at the 15.
+  const last = moves.find(scored) ?? moves.at(-1);
   // A drive that is only a kick (a field goal after a turnover) starts and ends where it was kicked.
   const from = spot((moves[0] ?? own[0])?.play.start.yardsToEndzone ?? null);
   let to = from;
   if (last && team) {
     const { start, end } = last.play;
     const began = spot(start.yardsToEndzone);
-    if (isTouchdown(last.play, rows[indexOf.get(last.play.id)! - 1]?.play, team === home)) to = 100;
-    else if (end.team === team && end.yardsToEndzone !== null && end.yardsToEndzone > 0) to = spot(end.yardsToEndzone);
+    if (scored(last)) to = 100;
+    // After an interception ESPN names the offense at the spot of the catch.
+    else if (end.team === team && !last.giveaways.includes(team) && end.yardsToEndzone !== null && end.yardsToEndzone > 0) to = spot(end.yardsToEndzone);
     // The ball was lost, or a half ended: as far as the play itself went.
-    else to = began === null ? null : Math.min(100, Math.max(0, began + (last.gain ?? 0)));
+    else to = spot(lostSnapAt(last.play)) ?? (began === null ? null : Math.min(100, Math.max(0, began + (last.gain ?? 0))));
   }
   return { drive, from, to, snaps: own.filter((r) => r.gain !== null).length };
 }
