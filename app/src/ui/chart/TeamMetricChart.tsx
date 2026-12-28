@@ -2,12 +2,13 @@ import type { SeriesSourceId, TeamMetric } from "../../../../shared/ids.ts";
 import type { SeasonSeries } from "../../../../shared/series.ts";
 import { TEAM_IDS, type TeamId } from "../../../../shared/teams.ts";
 import { setSourcePref, usePrefs } from "../../lib/prefs.ts";
-import { Badge, Card, Segmented } from "../primitives.tsx";
+import { Badge, Card } from "../primitives.tsx";
 import { teamColor } from "../theme.ts";
-import { chooseSource, lastValue, nearestIndex, rangeIndexes, shortDate, SOURCE_INFO, sourcesWithData, staleSince, type Values } from "./model.ts";
+import { ChartControls } from "./ChartControls.tsx";
+import { chooseSource, followed, lastValue, nearestIndex, rangeIndexes, shortDate, SOURCE_INFO, sourcesWithData, staleSince, type Values } from "./model.ts";
 import { SourceTabs, type SourceTab } from "./SourceTabs.tsx";
 import { TimeSeriesChart, type Line } from "./TimeSeriesChart.tsx";
-import { spanStart, useChartView, type Resolution, type Span } from "./useChartView.ts";
+import { spanStart, useChartView } from "./useChartView.ts";
 import css from "./TeamMetricChart.module.css";
 
 // One team metric over the season, with its own source tabs. This is the pattern every
@@ -21,8 +22,6 @@ import css from "./TeamMetricChart.module.css";
 export const formatPercent = (v: number) => (v > 0 && v < 0.0005 ? "<0.1%" : `${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)}%`);
 export const formatWins = (v: number) => v.toFixed(1);
 
-const RESOLUTIONS: readonly { value: Resolution; label: string }[] = [{ value: "weekly", label: "Weekly" }, { value: "daily", label: "Daily" }];
-const SPANS: readonly { value: Span; label: string }[] = [{ value: "all", label: "Season" }, { value: "8w", label: "8 wk" }, { value: "4w", label: "4 wk" }];
 
 export interface TeamMetricChartProps {
   title: string;
@@ -80,6 +79,7 @@ export function TeamMetricChart({ title, metric, daily, weekly, teams = TEAM_IDS
       })
     : teamLines;
 
+  const lit = followed(teamLines, range[0], range[1], view.isolated, favoriteTeam);
   const legend = teamLines
     .map((l) => ({ line: l, last: lastValue(l.values, range[0], range[1]) }))
     .sort((a, b) => (b.last?.[1] ?? -1) - (a.last?.[1] ?? -1));
@@ -92,12 +92,7 @@ export function TeamMetricChart({ title, metric, daily, weekly, teams = TEAM_IDS
           {!comparing && current.staleSince && <Badge tone="warn">stale since {shortDate(current.staleSince)}</Badge>}
         </>
       }
-      actions={
-        <>
-          <Segmented label="How far back" options={SPANS} value={view.span} onChange={view.setSpan} />
-          {hasWeekly && <Segmented label="Resolution" options={RESOLUTIONS} value={view.resolution} onChange={view.setResolution} />}
-        </>
-      }
+      actions={<ChartControls view={view} hasWeekly={hasWeekly} />}
     >
       <div className={css.tabsRow}>
         {comparing ? <span className={css.compareNote}>One line per source for {only}.</span> : <SourceTabs tabs={tabs} value={source} onChange={(id) => setSourcePref(prefKey, id)} label={title} />}
@@ -124,7 +119,7 @@ export function TeamMetricChart({ title, metric, daily, weekly, teams = TEAM_IDS
       <div className={css.legend} role="group" aria-label={`Teams in ${title}. Tap to isolate.`}>
         {legend.map(({ line, last }) => (
           <button key={line.id} type="button" className={css.chip} aria-pressed={view.isolated.includes(line.id)} data-favorite={line.id === favoriteTeam} onClick={() => view.toggleIsolated(line.id)}>
-            <span className={css.swatch} style={{ background: line.color }} />
+            <span className={css.swatch} style={lit.has(line.id) ? { background: line.color } : undefined} />
             {line.label}
             <span className={css.chipValue}>{last ? format(last[1]) : "–"}</span>
           </button>

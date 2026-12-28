@@ -60,9 +60,6 @@
   z-index: 2;
 }
 /* Sits on the side away from the hovered day so it never covers it. */
-.tooltip[data-side="right"] {
-  right: 50px;
-}
 .tooltip[data-side="left"] {
   left: 44px;
 }

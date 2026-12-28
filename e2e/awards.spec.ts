@@ -43,7 +43,7 @@ test("isolating someone the next source does not list leaves that source's chart
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
   const lines = coach.locator("svg g[data-line]");
-  const strengths = () => lines.evaluateAll((gs) => gs.map((g) => Number(getComputedStyle(g).opacity) * Number(g.getAttribute("opacity") ?? 1)));
+  const strengths = () => lines.evaluateAll((gs) => gs.map((g) => Number(getComputedStyle(g).opacity)));
   await expect.poll(async () => Math.min(...(await strengths()))).toBeLessThan(0.5);
   await coach.getByRole("tab", { name: "DraftKings" }).click();
   await expect(chip).toHaveCount(0);

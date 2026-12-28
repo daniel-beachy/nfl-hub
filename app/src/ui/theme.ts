@@ -73,6 +73,27 @@ export function matchupColors(away: TeamId, home: TeamId, theme: Theme): { away:
   return pair;
 }
 
+/** Far enough that two lines crossing on a chart are not taken for one. */
+const LINE_APART = 0.12;
+
+/**
+ * Colors for players on one chart, in the order given: each his team's, unless that is
+ * taken by someone before him (a teammate, or another team in navy); then his team's
+ * second color or a shade. `neutral` is for someone without a team.
+ */
+export function playerColors(teams: readonly (TeamId | null)[], theme: Theme, neutral: string): string[] {
+  const taken: string[] = [];
+  for (const id of teams) {
+    const own = (id ? teamColor(id, theme) : neutral).slice(1);
+    const surface = SURFACE[theme];
+    const second = id ? [readableColor(getTeam(id).altColor, getTeam(id).color, surface), readableColor(getTeam(id).color, getTeam(id).altColor, surface)] : [];
+    const options = [own, ...second, ...shades(own, surface), ...second.flatMap((c) => shades(c, surface))];
+    const room = (c: string) => Math.min(1, ...taken.map((t) => colorDistance(c, t).normal));
+    taken.push(options.find((c) => room(c) >= LINE_APART) ?? options.reduce((best, c) => (room(c) > room(best) ? c : best)));
+  }
+  return taken.map((c) => `#${c}`);
+}
+
 /** Keeps <html> in step with the preferences: the theme and the favorite team's color. */
 export function useApplyTheme(): void {
   const { theme, favoriteTeam } = usePrefs();

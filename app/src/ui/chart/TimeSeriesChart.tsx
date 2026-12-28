@@ -1,6 +1,6 @@
 import { scaleLinear } from "d3-scale";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { lastValue, segments, shortDate, spreadLabels, type Values } from "./model.ts";
+import { fitLabel, followed, lastValue, LETTER, segments, shortDate, spreadLabels, type Values } from "./model.ts";
 import css from "./TimeSeriesChart.module.css";
 
 // A line chart over the season, drawn in SVG. It knows nothing about sources, teams or
@@ -26,7 +26,7 @@ export interface TimeSeriesChartProps {
   format: (v: number) => string;
   /** Ids drawn at full strength while everything else is dimmed. Empty means no isolation. */
   isolated?: readonly string[];
-  /** Drawn thicker and on top: the favorite team. */
+  /** Drawn thicker, on top and always in color: the favorite team. */
   emphasized?: string | null;
   hoverIndex: number | null;
   onHover: (index: number | null) => void;
@@ -35,7 +35,10 @@ export interface TimeSeriesChartProps {
   height?: number;
 }
 
-const M = { top: 10, right: 46, bottom: 24, left: 40 };
+const M = { top: 10, bottom: 24, left: 40 };
+/** Room for the names at the line ends: a team's letters, or a player's name up to a third of a phone. */
+const END_ROOM = { min: 46, max: 104 };
+const GREY = "var(--text-faint)";
 const TOOLTIP_ROWS = 8;
 
 function useWidth() {
@@ -54,7 +57,9 @@ function useWidth() {
 export function TimeSeriesChart({ label, dates, weeks, lines, range, format, isolated = [], emphasized = null, hoverIndex, onHover, zeroBased = true, height = 300 }: TimeSeriesChartProps) {
   const [ref, width] = useWidth();
   const [i0, i1] = range;
-  const innerW = Math.max(0, width - M.left - M.right);
+  const color = useMemo(() => followed(lines, i0, i1, isolated, emphasized), [lines, i0, i1, isolated, emphasized]);
+  const right = Math.min(END_ROOM.max, Math.max(END_ROOM.min, ...lines.filter((l) => color.has(l.id)).map((l) => l.label.length * LETTER + 10)));
+  const innerW = Math.max(0, width - M.left - right);
   const innerH = height - M.top - M.bottom;
   const isolating = isolated.length > 0;
   const strong = (id: string) => (isolating ? isolated.includes(id) : true);
@@ -86,18 +91,17 @@ export function TimeSeriesChart({ label, dates, weeks, lines, range, format, iso
   const x = (i: number) => xs[i] ?? 0;
   const path = (pts: readonly (readonly [number, number])[]) => pts.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("");
 
-  // Draw order: dimmed lines, then normal, then isolated, then the favorite on top.
-  const rank = (l: Line) => (l.id === emphasized ? 3 : isolating && isolated.includes(l.id) ? 2 : strong(l.id) ? 1 : 0);
+  // Draw order: grey and dimmed lines, then those in color, then the favorite on top.
+  const rank = (l: Line) => (l.id === emphasized ? 2 : color.has(l.id) ? 1 : 0);
+  const colorOf = (l: Line) => (color.has(l.id) ? l.color : GREY);
   const ordered = [...lines].sort((a, b) => rank(a) - rank(b));
 
-  // End labels: every strong line when isolating or when there are few lines; otherwise
-  // the top five by latest value plus the favorite. Spread so they never overlap.
-  const ends = lines
-    .filter((l) => strong(l.id))
+  // A name at the end of every line in color, spread so they never overlap.
+  const labelled = lines
+    .filter((l) => color.has(l.id))
     .map((l) => ({ line: l, last: lastValue(l.values, i0, i1) }))
     .filter((e): e is { line: Line; last: readonly [number, number] } => e.last !== null)
     .sort((a, b) => b.last[1] - a.last[1]);
-  const labelled = isolating || lines.length <= 6 ? ends : ends.filter((e, k) => k < 5 || e.line.id === emphasized);
   const labelYs = spreadLabels(labelled.map((e) => y(e.last[1])), 12, 4, innerH);
 
   // Ticks from the latest point backwards, skipping any that would crowd the previous one.
@@ -156,8 +160,9 @@ export function TimeSeriesChart({ label, dates, weeks, lines, range, format, iso
               const { runs, bridges } = segments(line.values, i0, i1);
               const isFav = line.id === emphasized;
               const dim = !strong(line.id);
+              const lit = color.has(line.id);
               return (
-                <g key={line.id} data-line={line.id} stroke={line.color} fill={line.color} opacity={dim ? 0.12 : isFav || isolating ? 1 : 0.8} strokeWidth={isFav ? 3 : isolating && !dim ? 2.25 : 1.5}>
+                <g key={line.id} data-line={line.id} data-lit={lit} stroke={colorOf(line)} fill={colorOf(line)} opacity={dim ? 0.12 : lit ? 1 : 0.55} strokeWidth={isFav ? 3 : lit ? 2.25 : 1}>
                   {bridges.map((b, k) => (
                     <path key={`b${k}`} d={path(b)} className={css.bridge} />
                   ))}
@@ -167,14 +172,14 @@ export function TimeSeriesChart({ label, dates, weeks, lines, range, format, iso
             })}
             {labelled.map((e, k) => (
               <text key={e.line.id} x={innerW + 6} y={labelYs[k]} dy="0.32em" fill={e.line.color} className={e.line.id === emphasized ? css.endLabelStrong : css.endLabel}>
-                {e.line.label}
+                {fitLabel(e.line.label, right - 8)}
               </text>
             ))}
             {hover !== null && (
               <g pointerEvents="none">
                 <line x1={x(hover)} x2={x(hover)} y2={innerH} className={css.rule} />
                 {shown.map((r) => (
-                  <circle key={r.line.id} cx={x(hover)} cy={y(r.value)} r={3.5} fill={r.line.color} className={css.dot} />
+                  <circle key={r.line.id} cx={x(hover)} cy={y(r.value)} r={3.5} fill={colorOf(r.line)} className={css.dot} />
                 ))}
               </g>
             )}
@@ -184,14 +189,14 @@ export function TimeSeriesChart({ label, dates, weeks, lines, range, format, iso
         </svg>
       )}
       {hover !== null && hoverDate && shown.length > 0 && (
-        <div className={css.tooltip} data-side={x(hover) > innerW / 2 ? "left" : "right"} role="status">
+        <div className={css.tooltip} data-side={x(hover) > innerW / 2 ? "left" : "right"} style={x(hover) > innerW / 2 ? undefined : { right: right + 4 }} role="status">
           <div className={css.tooltipHead}>
             {weeks ? (weeks[hover] === 0 ? "Preseason" : `Week ${weeks[hover]}`) + " · " : ""}
             {shortDate(hoverDate)}
           </div>
           {shown.map((r) => (
             <div key={r.line.id} className={css.tooltipRow} data-strong={r.line.id === emphasized}>
-              <span className={css.swatch} style={{ background: r.line.color }} />
+              <span className={css.swatch} style={{ background: colorOf(r.line) }} />
               <span>{r.line.label}</span>
               <span className={css.value}>{format(r.value)}</span>
             </div>

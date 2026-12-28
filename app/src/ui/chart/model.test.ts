@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SERIES_SOURCE_IDS } from "../../../../shared/ids.ts";
-import { chooseSource, hasData, lastValue, nearestIndex, rangeIndexes, rankByLatest, segments, SOURCE_INFO, SOURCE_ORDER, sourcesWithData, spreadLabels, staleSince } from "./model.ts";
+import { chooseSource, fitLabel, followed, hasData, lastValue, nearestIndex, rangeIndexes, rankByLatest, segments, SOURCE_INFO, SOURCE_ORDER, sourcesWithData, spreadLabels, staleSince } from "./model.ts";
 
 describe("source tabs", () => {
   const bySource = {
@@ -90,5 +90,30 @@ describe("rankByLatest", () => {
     expect(rankByLatest(rows, 0, 3).map((r) => r.row.name)).toEqual(["leader", "second", "gone too", "long gone"]);
     expect(rankByLatest(rows, 0, 0).map((r) => r.row.name)).toEqual(["long gone", "leader"]);
     expect(rankByLatest([], 0, 3)).toEqual([]);
+  });
+});
+
+describe("followed", () => {
+  const many = Array.from({ length: 10 }, (_, i) => ({ id: `t${i}`, values: [i / 10, i / 10] }));
+  it("is everything in a chart with few lines", () => {
+    expect([...followed(many.slice(0, 4), 0, 1, [], null)]).toHaveLength(4);
+  });
+  it("is the five leaders of many, and the favorite", () => {
+    expect([...followed(many, 0, 1, [], null)].sort()).toEqual(["t5", "t6", "t7", "t8", "t9"]);
+    expect([...followed(many, 0, 1, [], "t0")]).toContain("t0");
+    expect(followed(many, 0, 1, [], "t9").size).toBe(5);
+    expect([...followed(many, 0, 1, [], "elsewhere")]).not.toContain("elsewhere");
+  });
+  it("is only what is isolated, when that is here", () => {
+    expect([...followed(many, 0, 1, ["t1", "gone"], "t0")]).toEqual(["t1"]);
+    expect(followed(many, 0, 1, ["gone"], null).size).toBe(5);
+  });
+});
+
+describe("fitLabel", () => {
+  it("cuts a long name, and leaves a short one alone", () => {
+    expect(fitLabel("KC", 38)).toBe("KC");
+    expect(fitLabel("Smith-Njigba", 96)).toBe("Smith-Njigba");
+    expect(fitLabel("Valdes-Scantling Jr.", 96)).toBe("Valdes-Scantli…");
   });
 });
